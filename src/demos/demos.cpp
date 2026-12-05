@@ -23,7 +23,9 @@
 #include "../containers/trees/avl_tree.h"
 #include "../containers/hash_table.h"
 #include "../containers/trees/merkle_tree.h"
-#include "../containers/BTree.h"
+#include "../containers/trees/b_tree.h"
+#include "../containers/trees/b_star_tree.h"
+#include "../containers/trees/b_plus_tree.h"
 #include "../utilities/print_colored.h"
 #include "../utilities/gotoxy.h"
 #include "../utilities/render.h"
@@ -867,18 +869,111 @@ void DemoGotoxy() {
 }
 
 void DemoBTree() {
-    cout << "========================================\n";
-    PrintColored(cout, "Pruebas para BTree (del profesor)", Color::Yellow);
-    cout << "========================================\n\n";
+    cout << "\n";
+    cout << styled(" █ Pruebas para Familia B-Tree (BTree, BStarTree, BPlusTree) ").pure_black().bg_bright_yellow() << "\n\n";
 
-    const char* keys1 = "D1XJ2xTg8zKL9AhijOPQcEowRSp0NbW567BUfCqrs4FdtYZakHIuvGV3eMylmn";
-    const TX BTreeSize = 3;
-    BTree<char> bt(BTreeSize);
-    for (TX i = 0; keys1[i]; i++) {
-        bt.Insert(keys1[i], i * i);
+    auto btree_painter = [](const auto& page, BTreeRole role) {
+        auto paint_bracket = [&](const char* s) {
+            switch (role) {
+                case BTreeRole::Root:
+                case BTreeRole::RootLeaf:      return styled(s).bright_magenta().bold().str();
+                case BTreeRole::IndexInternal: return styled(s).cyan().str();
+                case BTreeRole::Internal:      return styled(s).bright_cyan().bold().str();
+                case BTreeRole::Leaf:          return styled(s).bright_green().bold().str();
+            }
+            return std::string(s);
+        };
+        auto paint_key = [&](const auto& k) {
+            switch (role) {
+                case BTreeRole::Root:
+                case BTreeRole::RootLeaf:      return styled(k).bright_magenta().bold().str();
+                case BTreeRole::IndexInternal: return styled(k).bright_yellow().str();
+                case BTreeRole::Internal:      return styled(k).bright_cyan().bold().str();
+                case BTreeRole::Leaf:          return styled(k).bright_green().bold().str();
+            }
+            return std::string{};
+        };
+
+        std::string out = paint_bracket("[");
+        TX slots = std::max(page.m_maxKeys, page.m_keyCount);
+        for (TX i = 0; i < slots; ++i) {
+            if (i > 0) out += styled("│").dim().str();
+            if (i < page.m_keyCount) out += paint_key(page.m_keys[i].getValue());
+            else out += styled("·").dim().str();
+        }
+        out += paint_bracket("]");
+        return out;
+    };
+
+    // 1. Comparativa Vertical con 18 claves (orden 3) mostrando ranuras vacías, densidad B* y hojas enlazadas B+
+    const TX order = 3;
+    const TX sample_keys[] = {10, 20, 5, 6, 12, 30, 7, 17, 3, 25, 40, 15, 22, 35, 50, 8, 18, 28};
+
+    BTree<BTreeAscTraits<TX>> bt(order);
+    BStarTree<BStarTreeAscTraits<TX>> bst(order);
+    BPlusTree<BPlusTreeAscTraits<TX>> bpt(order);
+
+    for (TX k : sample_keys) {
+        bt.insert(k, k * 10);
+        bst.insert(k, k * 10);
+        bpt.insert(k, k * 10);
     }
-    bt.Print(cout);
-    cout << endl;
+
+    cout << styled(" ◉ BTree Clasico (Vertical, orden 3, min 1/2): ").pure_black().bg_bright_cyan()
+         << " size=" << bt.size() << ", height=" << bt.height() << "\n";
+    bt.draw(VerticalBTreeLayout{btree_painter}, ConsoleGraphRenderer(cout));
+    cout << "\n";
+
+    cout << styled(" ◉ BStarTree (Vertical, orden 3, raiz 2M+1, min 2/3, split 2->3): ").pure_black().bg_bright_cyan()
+         << " size=" << bst.size() << ", height=" << bst.height() << "\n";
+    bst.draw(VerticalBTreeLayout{btree_painter}, ConsoleGraphRenderer(cout));
+    cout << "\n";
+
+    cout << styled(" ◉ BPlusTree (Vertical, orden 3, guias internas + hojas ◄─►): ").pure_black().bg_bright_cyan()
+         << " size=" << bpt.size() << ", height=" << bpt.height() << "\n";
+    bpt.draw(VerticalBTreeLayout{btree_painter}, ConsoleGraphRenderer(cout));
+    cout << "\n";
+
+    // 2. Comparativa Horizontal (ideal para arboles amplios o terminales angostas)
+    BStarTree<BStarTreeAscTraits<TX>> bst_wide(order);
+    BPlusTree<BPlusTreeAscTraits<TX>> bpt_wide(order);
+    for (TX k : {10, 20, 30, 40, 50, 60, 70, 80, 5, 15, 25, 35, 45, 55, 65, 75, 85, 90}) {
+        bst_wide.insert(k, k);
+        bpt_wide.insert(k, k);
+    }
+
+    cout << styled(" ◉ BStarTree (Horizontal): ").pure_black().bg_bright_green() << "\n";
+    bst_wide.draw(HorizontalBTreeLayout{btree_painter}, ConsoleGraphRenderer(cout));
+    cout << "\n";
+
+    cout << styled(" ◉ BPlusTree (Horizontal con cadena de hojas): ").pure_black().bg_bright_green() << "\n";
+    bpt_wide.draw(HorizontalBTreeLayout{btree_painter}, ConsoleGraphRenderer(cout));
+    cout << "\n";
+
+    // 3. Viewport recortado con ClippedGraphRenderer
+    cout << styled(" ◉ BPlusTree (Viewport Recortado 56x5 con scroll_x=8): ").pure_black().bg_bright_magenta() << "\n";
+    bpt.draw(VerticalBTreeLayout{btree_painter}, ClippedGraphRenderer(cout, 56, 5, 8, 0));
+    cout << "\n";
+
+    // 4. Recorridos y Mixins
+    cout << "BPlusTree rango [12, 28] via lower_bound O(log N + K): [";
+    bool first = true;
+    for (auto it = bpt.lower_bound(12); it != bpt.end() && (*it).getValue() <= 28; ++it) {
+        if (!first) cout << ",";
+        cout << *it;
+        first = false;
+    }
+    cout << "]\n";
+
+    auto& found = bt.FirstThat([](const auto& n) { return n.getValue() == 25; });
+    cout << "BTree FirstThat(25): " << found << "\n";
+    cout << "BPlusTree reversed() (primeros 5): ";
+    TX shown = 0;
+    for (const auto& n : bpt.reversed()) {
+        if (shown++ >= 5) break;
+        cout << n << " ";
+    }
+    cout << "\n\n";
 }
 
 void DemoSpreadsheet() {

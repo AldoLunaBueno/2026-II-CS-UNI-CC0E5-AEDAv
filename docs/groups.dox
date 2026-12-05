@@ -18,7 +18,7 @@
 
 /**
  * @defgroup trees Árboles y Montículos
- * @brief Árboles binarios de búsqueda, recorridos de Euler, AVL, montículos y árboles de Merkle.
+ * @brief Árboles binarios de búsqueda, recorridos de Euler, AVL, árboles multicamino (`BTree`, `BStarTree`, `BPlusTree`), montículos y árboles de Merkle.
  */
 
 /**

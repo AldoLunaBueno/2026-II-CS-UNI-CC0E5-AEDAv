@@ -1,52 +1,17 @@
 #include "btree_cpp_bridge.h"
-#include "BTree.h"
-#include "../types.h"
+#include "containers/trees/b_plus_tree.h"
+#include "types.h"
 
 #include <cstdlib>
 #include <cstring>
 #include <vector>
 
 struct BTreeCppHandle {
-    BTree<double, long> tree;
+    BPlusTree<BPlusTreeAscTraits<double>> tree;
     std::vector<std::vector<BTreeCppTid>> buckets;
 
     explicit BTreeCppHandle(TX order) : tree(order, true) {}
 };
-
-namespace {
-
-struct RangeCollectCtx {
-    BTreeCppHandle *handle;
-    TX has_min;
-    double min_val;
-    TX min_inclusive;
-    TX has_max;
-    double max_val;
-    TX max_inclusive;
-    std::vector<BTreeCppTid> out;
-};
-
-void collect_if_in_range(BTree<double, long>::ObjectInfo &info, TX /*level*/, void *pExtra) {
-    auto *ctx = static_cast<RangeCollectCtx *>(pExtra);
-    double k = info.key;
-
-    if (ctx->has_min) {
-        if (ctx->min_inclusive ? (k < ctx->min_val) : (k <= ctx->min_val))
-            return;
-    }
-    if (ctx->has_max) {
-        if (ctx->max_inclusive ? (k > ctx->max_val) : (k >= ctx->max_val))
-            return;
-    }
-
-    TX bucket_id = static_cast<TX>(info.ObjID);
-    if (bucket_id >= 0 && static_cast<size_t>(bucket_id) < ctx->handle->buckets.size()) {
-        const auto &tids = ctx->handle->buckets[bucket_id];
-        ctx->out.insert(ctx->out.end(), tids.begin(), tids.end());
-    }
-}
-
-} // namespace
 
 extern "C" {
 
@@ -62,15 +27,15 @@ void btree_cpp_insert_key(BTreeCppHandle *handle, double key, uint32_t block, ui
     if (!handle) return;
 
     BTreeCppTid tid{block, offset};
-    long existing_bucket = handle->tree.Search(key);
+    Ref existing_bucket = handle->tree.search(key);
     if (existing_bucket >= 0 && static_cast<size_t>(existing_bucket) < handle->buckets.size()) {
         handle->buckets[existing_bucket].push_back(tid);
         return;
     }
 
-    long new_bucket = static_cast<long>(handle->buckets.size());
+    Ref new_bucket = static_cast<Ref>(handle->buckets.size());
     handle->buckets.push_back({tid});
-    handle->tree.Insert(key, static_cast<TX>(new_bucket));
+    handle->tree.insert(key, new_bucket);
 }
 
 BTreeCppResult btree_cpp_scan_range(
@@ -81,9 +46,9 @@ BTreeCppResult btree_cpp_scan_range(
     BTreeCppResult res{nullptr, 0};
     if (!handle) return res;
 
-    // Caso puntual exacto: min == max inclusivo -> usar BTree::Search directamente
+    // Caso puntual exacto: min == max inclusivo -> usar BPlusTree::search directamente
     if (has_min && has_max && min_inclusive && max_inclusive && min_val == max_val) {
-        long bucket_id = handle->tree.Search(min_val);
+        Ref bucket_id = handle->tree.search(min_val);
         if (bucket_id >= 0 && static_cast<size_t>(bucket_id) < handle->buckets.size()) {
             const auto &tids = handle->buckets[bucket_id];
             res.count = tids.size();
@@ -95,16 +60,32 @@ BTreeCppResult btree_cpp_scan_range(
         return res;
     }
 
-    RangeCollectCtx ctx{handle, has_min, min_val, min_inclusive, has_max, max_val, max_inclusive, {}};
-    handle->tree.ForEach(
-        reinterpret_cast<BTree<double, long>::lpfnForEach2>(&collect_if_in_range),
-        &ctx
-    );
+    // Escaneo de rango en O(log N + K) aprovechando lower_bound y hojas enlazadas de BPlusTree
+    std::vector<BTreeCppTid> out;
+    auto it = has_min ? handle->tree.lower_bound(min_val) : handle->tree.begin();
+    auto end = handle->tree.end();
 
-    res.count = ctx.out.size();
+    for (; it != end; ++it) {
+        double k = (*it).getValue();
+        if (has_min && !min_inclusive && k <= min_val) {
+            continue;
+        }
+        if (has_max) {
+            if (max_inclusive ? (k > max_val) : (k >= max_val)) {
+                break;
+            }
+        }
+        Ref bucket_id = (*it).getRef();
+        if (bucket_id >= 0 && static_cast<size_t>(bucket_id) < handle->buckets.size()) {
+            const auto &tids = handle->buckets[bucket_id];
+            out.insert(out.end(), tids.begin(), tids.end());
+        }
+    }
+
+    res.count = out.size();
     if (res.count > 0) {
         res.tids = static_cast<BTreeCppTid *>(std::malloc(res.count * sizeof(BTreeCppTid)));
-        std::memcpy(res.tids, ctx.out.data(), res.count * sizeof(BTreeCppTid));
+        std::memcpy(res.tids, out.data(), res.count * sizeof(BTreeCppTid));
     }
     return res;
 }

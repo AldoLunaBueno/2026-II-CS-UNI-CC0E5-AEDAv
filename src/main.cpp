@@ -23,6 +23,10 @@ int main(int argc, char* argv[]) {
             RunInteractiveSpreadsheet();
             return 0;
         }
+        if (arg == "--btree" || arg == "btree") {
+            DemoBTree();
+            return 0;
+        }
     }
 
     DemoVector();
