@@ -39,21 +39,7 @@ class ClippedGraphRenderer : public GraphRenderer {
     using Canvas = std::vector<std::vector<RasterCell>>;
 
     ConsoleGlyphs getGlyphs() const {
-        ConsoleGlyphs g;
-        if (m_style == ConsoleLineStyle::Sharp) {
-            g.corner_down_right = "┌";
-            g.corner_down_left  = "┐";
-            g.corner_up_right   = "└";
-            g.corner_up_left    = "┘";
-        } else if (m_style == ConsoleLineStyle::DivisionSlash) {
-            g.corner_down_right = g.corner_up_left  = g.diag_up   = "∕";
-            g.corner_down_left  = g.corner_up_right = g.diag_down = "∖";
-        } else if (m_style == ConsoleLineStyle::Ascii) {
-            g.h_dash = "-"; g.v_bar = "|"; g.arrow = ">";
-            g.corner_down_right = g.corner_up_left  = g.diag_up   = "/";
-            g.corner_down_left  = g.corner_up_right = g.diag_down = "\\";
-        }
-        return g;
+        return make_console_glyphs(m_style);
     }
 
     static size_t utf8Len(unsigned char c) {
@@ -212,35 +198,43 @@ public:
         };
 
         // 1. Aristas recortadas al viewport
-        for (const auto& item_e : graph.edges) {
-            const auto& edge = item_e.getValue();
-            const auto* from_node = find_node(edge.from_id);
-            const auto* to_node   = find_node(edge.to_id);
-            if (!from_node || !to_node) continue;
+        if (graph.routing != EdgeRouting::Diagonal) {
+            const std::string edge_sgr = "\033[90m";
+            draw_orthogonal_edges(graph, node_list, glyphs,
+                                  [&](TX x, TX y, const std::string& g) {
+                                      putClippedGlyph(canvas, x, y, g, edge_sgr);
+                                  });
+        } else {
+            for (const auto& item_e : graph.edges) {
+                const auto& edge = item_e.getValue();
+                const auto* from_node = find_node(edge.from_id);
+                const auto* to_node   = find_node(edge.to_id);
+                if (!from_node || !to_node) continue;
 
-            auto from_nbrs = get_neighbors(from_node->id);
-            auto to_nbrs   = get_neighbors(to_node->id);
+                auto from_nbrs = get_neighbors(from_node->id);
+                auto to_nbrs   = get_neighbors(to_node->id);
 
-            bool horizontal_at_from = true;
-            if (is_valley(*from_node, from_nbrs)) horizontal_at_from = true;
-            else if (is_valley(*to_node, to_nbrs)) horizontal_at_from = false;
-            else {
-                TX outgoing_right = 0;
-                for (const auto& item_other_e : graph.edges) {
-                    const auto& other_e = item_other_e.getValue();
-                    if (other_e.from_id == from_node->id) {
-                        if (const auto* cand = find_node(other_e.to_id)) {
-                            if (cand->x > from_node->x && cand->y != from_node->y) outgoing_right++;
+                bool horizontal_at_from = true;
+                if (is_valley(*from_node, from_nbrs)) horizontal_at_from = true;
+                else if (is_valley(*to_node, to_nbrs)) horizontal_at_from = false;
+                else {
+                    TX outgoing_right = 0;
+                    for (const auto& item_other_e : graph.edges) {
+                        const auto& other_e = item_other_e.getValue();
+                        if (other_e.from_id == from_node->id) {
+                            if (const auto* cand = find_node(other_e.to_id)) {
+                                if (cand->x > from_node->x && cand->y != from_node->y) outgoing_right++;
+                            }
                         }
                     }
+                    horizontal_at_from = (outgoing_right >= 2) ? false : (from_node->y < to_node->y);
                 }
-                horizontal_at_from = (outgoing_right >= 2) ? false : (from_node->y < to_node->y);
-            }
 
-            drawEdgeClipped(canvas,
-                            from_node->x, from_node->y, static_cast<TX>(visible_length(from_node->label)),
-                            to_node->x, to_node->y, static_cast<TX>(visible_length(to_node->label)),
-                            horizontal_at_from, glyphs, graph.directed);
+                drawEdgeClipped(canvas,
+                                from_node->x, from_node->y, static_cast<TX>(visible_length(from_node->label)),
+                                to_node->x, to_node->y, static_cast<TX>(visible_length(to_node->label)),
+                                horizontal_at_from, glyphs, graph.directed);
+            }
         }
 
         // 2. Etiquetas de nodos recortadas preservando colores ANSI

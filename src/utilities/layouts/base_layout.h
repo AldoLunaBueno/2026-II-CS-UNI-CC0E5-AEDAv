@@ -48,6 +48,7 @@ struct LayoutDraft {
     std::vector<VisualEdge> edges;
     TX max_depth = 0;
     TX margin_w = 0;
+    EdgeRouting routing = EdgeRouting::Diagonal;
 };
 
 /** @brief Búsqueda O(1) basada en ID indexado en un vector de nodos, con fallback lineal seguro. */
@@ -198,6 +199,7 @@ template <typename Draft>
 VisualGraph BaseLayout<Derived, Formatter>::finalize_graph(Draft& draft) const {
     VisualGraph graph;
     graph.directed = m_directed;
+    graph.routing = draft.routing;
     normalize_and_bound(draft.nodes, graph.width, graph.height, draft.margin_w);
     for (auto& n : draft.nodes) {
         graph.nodes.push_back(VisualNode{n.id, std::move(n.label), n.x, n.y});

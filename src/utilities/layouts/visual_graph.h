@@ -24,19 +24,34 @@ struct VisualNode {
     TX y = 0;              /**< Coordenada vertical en filas de lienzo. */
 };
 
+/** @brief Estrategia de ruteo de aristas aplicada por los renderizadores de `VisualGraph`. */
+enum class EdgeRouting {
+    Diagonal,             /**< Ruteo clásico a 45° (árboles binarios, Merkle, listas circulares). */
+    OrthogonalVertical,   /**< Bus horizontal compartido por padre (╭──┬──┴──╮) para árboles multicamino verticales. */
+    OrthogonalHorizontal  /**< Tronco vertical con ramas (├─ / └─) para árboles multicamino horizontales. */
+};
+
+/** @brief Semántica de una arista dentro del grafo visual. */
+enum class EdgeKind {
+    Tree,     /**< Conexión jerárquica padre -> hijo. */
+    LeafLink  /**< Enlace secuencial bidireccional entre hojas (ej. `BPlusTree`). */
+};
+
 /** @brief Arista dirigida o no dirigida entre dos `VisualNode` identificados por su `id`. */
 struct VisualEdge {
-    TX from_id = -1; /**< Identificador del nodo origen. */
-    TX to_id = -1;   /**< Identificador del nodo destino. */
+    TX from_id = -1;               /**< Identificador del nodo origen. */
+    TX to_id = -1;                 /**< Identificador del nodo destino. */
+    EdgeKind kind = EdgeKind::Tree; /**< Tipo semántico de la arista. */
 };
 
 /** @brief Grafo 2D completo producido por un layout y consumido por un `GraphRenderer`. */
 struct VisualGraph {
-    SimpleVector<VisualNode> nodes; /**< Lista de nodos posicionados. */
-    SimpleVector<VisualEdge> edges; /**< Lista de aristas entre nodos. */
-    TX width = 0;                   /**< Ancho total del lienzo requerido. */
-    TX height = 0;                  /**< Alto total del lienzo requerido. */
-    bool directed = false;          /**< Indica si las aristas deben dibujarse con flechas. */
+    SimpleVector<VisualNode> nodes;                  /**< Lista de nodos posicionados. */
+    SimpleVector<VisualEdge> edges;                  /**< Lista de aristas entre nodos. */
+    TX width = 0;                                    /**< Ancho total del lienzo requerido. */
+    TX height = 0;                                   /**< Alto total del lienzo requerido. */
+    bool directed = false;                           /**< Indica si las aristas deben dibujarse con flechas. */
+    EdgeRouting routing = EdgeRouting::Diagonal;     /**< Estrategia de trazado de aristas. */
 };
 
 #endif // __VISUAL_GRAPH_H__
