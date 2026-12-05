@@ -10,6 +10,13 @@
 #include <iostream>
 #include <stdexcept>
 #include <algorithm> // para std::swap
+#include "../../types.h"
+
+namespace detail {
+/** @brief Dirección del recorrido: `Asc` (izq→der) o `Desc` (der→izq). */
+    enum Direction : TX {Asc = 0, Desc = 1 };
+}
+using detail::Direction;
 
 /**
  * @class GeneralIterator

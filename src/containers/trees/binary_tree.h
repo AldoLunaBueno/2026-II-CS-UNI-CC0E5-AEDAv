@@ -63,14 +63,10 @@ namespace detail {
         InPostOrder     =              Phase::In + Phase::Post,
         PreInPostOrder  = Phase::Pre + Phase::In + Phase::Post,
     };
-
-    /** @brief Dirección del recorrido: `Asc` (izq→der) o `Desc` (der→izq). */
-    enum Direction : TX {Asc = 0, Desc = 1 };
 }
 
 using detail::Phase;
 using detail::Order;
-using detail::Direction;
 
 /**
  * @class BinaryTreeIterator
