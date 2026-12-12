@@ -1,0 +1,1190 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1120 896" width="100%" height="100%"
+     font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <!-- =================================================================== -->
+    <!-- MARCADORES Y ELEMENTOS COMPUESTOS REUTILIZABLES                     -->
+    <!-- =================================================================== -->
+    <marker id="arrow-push" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#EF6C00" />
+    </marker>
+    <marker id="arrow-pop" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#1565C0" />
+    </marker>
+
+    <!-- Punta de flecha agrupadora y origen punteado para raíces (0) -->
+    <polygon id="in-arrow-tip" points="-39,-4.2 -30,0 -39,4.2" fill="#546E7A" />
+    <circle id="root-origin-dot" class="root-dot" cx="-68" cy="0" r="3.2" />
+
+    <!-- Caja base de tarea del DAG, badge de grado de entrada y badge de hilo -->
+    <rect id="dag-node-box" x="-26" y="-18" width="52" height="36" rx="8" />
+    <rect id="indeg-pill" x="-14" y="-10" width="28" height="19" rx="9.5" />
+    <rect id="worker-badge" x="-24" y="-34" width="48" height="15" rx="5" />
+
+    <!-- Casilla y ficha compartida entre la cola ready y los 4 hilos -->
+    <rect id="q-slot-box" x="-26" y="-20" width="52" height="40" rx="8" />
+    <rect id="q-item-pill" x="-20" y="-15" width="40" height="30" rx="6" />
+
+    <!-- Pastilla de paso en la línea de tiempo (1..12) -->
+    <rect id="step-chip" x="-37" y="-14" width="74" height="28" rx="6" />
+    <rect id="step-chip-sm" x="-28" y="-14" width="56" height="28" rx="6" />
+
+    <!-- =================================================================== -->
+    <!-- VARIABLES CSS, GRILLA MODULAR Y ANIMACIONES (12 PASOS x 3s = 36s)   -->
+    <!-- =================================================================== -->
+    <style>
+      :root {
+        --dur: 36s;
+        --play-state: running;
+        --anim-delay: 0s;
+
+        --bg-canvas:      #FAFAFA;
+        --bg-panel:       #F3F5F7;
+        --border-panel:   #CFD8DC;
+        --ink-primary:    #1A237E;
+        --ink-secondary:  #455A64;
+        --ink-muted:      #78909C;
+
+        /* Estados semánticos: Ready + 4 Hilos + Completado */
+        --ready-bg: #FFF8E1; --ready-stroke: #F57F17; --ready-glow: #FFD54F; --ready-ink: #E65100;
+        --h1-bg:    #E1F5FE; --h1-stroke:    #0277BD; --h1-glow:    #29B6F6; --h1-ink:    #01579B;
+        --h2-bg:    #F3E5F5; --h2-stroke:    #6A1B9A; --h2-glow:    #AB47BC; --h2-ink:    #4A148C;
+        --h3-bg:    #E0F2F1; --h3-stroke:    #00695C; --h3-glow:    #26A69A; --h3-ink:    #004D40;
+        --h4-bg:    #FFF3E0; --h4-stroke:    #D84315; --h4-glow:    #FF7043; --h4-ink:    #BF360C;
+        --done-bg:  #E8F5E9; --done-stroke:  #2E7D32; --done-ink:   #1B5E20;
+
+        /* Grilla del DAG (4 columnas x escalonado limpio) */
+        --pad-x:          32px;
+        --dag-y:          84px;
+        --col-1:         155px;
+        --col-2:         415px;
+        --col-3:         675px;
+        --col-4:         935px;
+
+        --mid-y:         430px;
+        --q-panel-x:      32px;
+        --w-panel-x:     556px;
+        --trace-y:       626px;
+        --step-x0:        74px;
+        --step-dx:        82px;
+        --legend-y:      814px;
+      }
+
+      .bg          { fill: var(--bg-canvas); stroke: var(--border-panel); stroke-width: 2; rx: 16; }
+      .panel       { fill: var(--bg-panel);  stroke: var(--border-panel); stroke-width: 1.5; rx: 12; }
+      .sub-box     { fill: #FFFFFF;          stroke: var(--border-panel); stroke-width: 1.4; rx: 8; }
+      .title       { font-size: 21px; font-weight: 700; fill: var(--ink-primary); text-anchor: middle; }
+      .subtitle    { font-size: 13px; fill: var(--ink-secondary); text-anchor: middle; }
+      .panel-title { font-size: 13px; font-weight: 700; fill: var(--ink-primary); }
+      .panel-note  { font-size: 10.6px; fill: var(--ink-secondary); font-style: italic; }
+      .mono        { font-family: 'JetBrains Mono', 'Fira Code', monospace; }
+
+      .pos-dag     { transform: translate(var(--pad-x),     var(--dag-y)); }
+      .pos-q-panel { transform: translate(var(--q-panel-x), var(--mid-y)); }
+      .pos-w-panel { transform: translate(var(--w-panel-x), var(--mid-y)); }
+      .pos-trace   { transform: translate(var(--pad-x),     var(--trace-y)); }
+      .pos-legend  { transform: translate(var(--pad-x),     var(--legend-y)); }
+
+      /* 11 nodos del DAG */
+      .pos-node-a  { transform: translate(var(--col-1),  74px); }
+      .pos-node-b  { transform: translate(var(--col-1), 144px); }
+      .pos-node-c  { transform: translate(var(--col-1), 214px); }
+      .pos-node-d  { transform: translate(var(--col-1), 284px); }
+      .pos-node-e  { transform: translate(var(--col-2), 109px); }
+      .pos-node-f  { transform: translate(var(--col-2), 179px); }
+      .pos-node-g  { transform: translate(var(--col-2), 249px); }
+      .pos-node-h  { transform: translate(var(--col-3), 109px); }
+      .pos-node-i  { transform: translate(var(--col-3), 179px); }
+      .pos-node-j  { transform: translate(var(--col-3), 249px); }
+      .pos-node-k  { transform: translate(var(--col-4), 179px); }
+
+      .pos-indeg   { transform: translate(-47px, -18px); }
+
+      .st-1 { transform: translate(calc(var(--step-x0) + 0 * var(--step-dx)), 42px); }
+      .st-2 { transform: translate(calc(var(--step-x0) + 1 * var(--step-dx)), 42px); }
+      .st-3 { transform: translate(calc(var(--step-x0) + 2 * var(--step-dx)), 42px); }
+      .st-4 { transform: translate(calc(var(--step-x0) + 3 * var(--step-dx)), 42px); }
+      .st-5 { transform: translate(calc(var(--step-x0) + 4 * var(--step-dx)), 42px); }
+      .st-6 { transform: translate(calc(var(--step-x0) + 5 * var(--step-dx)), 42px); }
+      .st-7 { transform: translate(calc(var(--step-x0) + 6 * var(--step-dx)), 42px); }
+      .st-8 { transform: translate(calc(var(--step-x0) + 7 * var(--step-dx)), 42px); }
+      .st-9 { transform: translate(calc(var(--step-x0) + 8 * var(--step-dx)), 42px); }
+      .st-10 { transform: translate(calc(var(--step-x0) + 9 * var(--step-dx)), 42px); }
+      .st-11 { transform: translate(calc(var(--step-x0) + 10 * var(--step-dx)), 42px); }
+      .st-12 { transform: translate(calc(var(--step-x0) + 11 * var(--step-dx)), 42px); }
+
+      .node-lbl    { font-size: 15.5px; font-weight: 800; fill: #1E293B; text-anchor: middle; }
+      .indeg-txt   { font-size: 10.5px; font-weight: 800; fill: #263238; text-anchor: middle; opacity: 0; }
+      .dag-wire    { fill: none; stroke: #78909C; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+      .root-dot    { fill: #FAFAFA; stroke: #78909C; stroke-width: 1.8; }
+      .join-dot    { fill: #546E7A; }
+      .chk-txt     { font-size: 10.5px; font-weight: 900; fill: var(--done-ink); text-anchor: middle; opacity: 0; }
+      .tag-h1-bg   { fill: var(--h1-stroke); }
+      .tag-h2-bg   { fill: var(--h2-stroke); }
+      .tag-h3-bg   { fill: var(--h3-stroke); }
+      .tag-h4-bg   { fill: var(--h4-stroke); }
+      .tag-txt     { font-size: 9px; font-weight: 800; fill: #FFFFFF; text-anchor: middle; }
+
+      /* Cola ready */
+      .q-rail      { stroke: #90A4AE; stroke-width: 2; fill: none; }
+      .q-idx       { font-size: 9.2px; fill: var(--ink-muted); text-anchor: middle; }
+      .q-item-bg   { fill: #FFE082; stroke: #F57F17; stroke-width: 1.8; }
+      .q-item-txt  { font-size: 14.5px; font-weight: 800; fill: #BF360C; text-anchor: middle; }
+      .q-stat-lbl  { font-size: 11px; font-weight: 700; fill: var(--ink-secondary); }
+      .q-stat-val  { font-size: 13px; font-weight: 800; fill: var(--ready-ink); opacity: 0; }
+      .q-flow-txt  { font-size: 9.8px; font-weight: 800; text-anchor: middle; }
+
+      /* Pool de 4 hilos (2x2) + slots compartidos */
+      .w-badge-h1  { fill: var(--h1-stroke); rx: 6; }
+      .w-badge-h2  { fill: var(--h2-stroke); rx: 6; }
+      .w-badge-h3  { fill: var(--h3-stroke); rx: 6; }
+      .w-badge-h4  { fill: var(--h4-stroke); rx: 6; }
+      .w-badge-txt { font-size: 10.5px; font-weight: 800; fill: #FFFFFF; text-anchor: middle; }
+      .w-desc      { font-size: 9.6px; font-weight: 700; fill: #263238; opacity: 0; }
+      .comp-lbl    { font-size: 11px; font-weight: 700; fill: var(--ink-secondary); text-anchor: end; }
+      .comp-val    { font-size: 12px; font-weight: 800; fill: var(--done-ink); text-anchor: start; opacity: 0; }
+
+      .w-slot-empty { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.4; stroke-dasharray: 4 3; }
+      .w-item-h1    { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 1.8; }
+      .w-item-h2    { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 1.8; }
+      .w-item-h3    { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 1.8; }
+      .w-item-h4    { fill: var(--h4-bg); stroke: var(--h4-stroke); stroke-width: 1.8; }
+      .w-item-done  { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 1.8; }
+      .w-txt-h1     { font-size: 14.5px; font-weight: 800; fill: var(--h1-ink); text-anchor: middle; }
+      .w-txt-h2     { font-size: 14.5px; font-weight: 800; fill: var(--h2-ink); text-anchor: middle; }
+      .w-txt-h3     { font-size: 14.5px; font-weight: 800; fill: var(--h3-ink); text-anchor: middle; }
+      .w-txt-h4     { font-size: 14.5px; font-weight: 800; fill: var(--h4-ink); text-anchor: middle; }
+      .w-txt-done   { font-size: 14.5px; font-weight: 800; fill: var(--done-ink); text-anchor: middle; }
+
+      /* Línea de tiempo y leyendas */
+      .chip-num    { font-size: 9.8px; font-weight: 800; fill: #37474F; text-anchor: middle; }
+      .chip-sub    { font-size: 8.6px; fill: var(--ink-muted); text-anchor: middle; }
+      .seq-arrow   { stroke: #CFD8DC; stroke-width: 1.4; }
+      .cap-group   { opacity: 0; }
+      .cap-l1-txt  { font-size: 12.4px; font-weight: 800; fill: var(--ink-primary); text-anchor: middle; }
+      .cap-l2-txt  { font-size: 11.2px; font-weight: 500; fill: #37474F; text-anchor: middle; }
+
+      .leg-title   { font-size: 10.6px; font-weight: 800; }
+      .leg-desc    { font-size: 9.8px; fill: var(--ink-secondary); }
+      .leg-sep     { stroke: #CFD8DC; stroke-width: 1.2; }
+
+      /* =================================================================== */
+      /* KEYFRAMES DECLARATIVOS SINCRONIZADOS                                */
+      /* =================================================================== */
+      
+      @keyframes kf-node-a { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 16.97%, 24.70% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h1-glow)); } 25.30%, 33.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 33.63%, 41.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 41.97%, 49.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 50.30%, 58.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 58.63%, 66.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 66.97%, 74.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-a { animation: kf-node-a var(--dur) infinite; }
+      @keyframes kf-tag-h1-a { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h1-a { animation: kf-tag-h1-a var(--dur) infinite; }
+      @keyframes kf-chk-a { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-a { animation: kf-chk-a var(--dur) infinite; }
+      @keyframes kf-indeg-pill-a { 0%, 8.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 16.97%, 24.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-a { animation: kf-indeg-pill-a var(--dur) infinite; }
+      @keyframes kf-indeg-a-0 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-a-0 { animation: kf-indeg-a-0 var(--dur) infinite; }
+      @keyframes kf-node-b { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 16.97%, 24.70% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h2-glow)); } 25.30%, 33.03% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h2-glow)); } 33.63%, 41.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 41.97%, 49.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 50.30%, 58.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 58.63%, 66.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 66.97%, 74.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-b { animation: kf-node-b var(--dur) infinite; }
+      @keyframes kf-tag-h2-b { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h2-b { animation: kf-tag-h2-b var(--dur) infinite; }
+      @keyframes kf-chk-b { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-b { animation: kf-chk-b var(--dur) infinite; }
+      @keyframes kf-indeg-pill-b { 0%, 8.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 16.97%, 24.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-b { animation: kf-indeg-pill-b var(--dur) infinite; }
+      @keyframes kf-indeg-b-0 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-b-0 { animation: kf-indeg-b-0 var(--dur) infinite; }
+      @keyframes kf-node-c { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 16.97%, 24.70% { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h3-glow)); } 25.30%, 33.03% { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h3-glow)); } 33.63%, 41.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 41.97%, 49.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 50.30%, 58.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 58.63%, 66.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 66.97%, 74.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-c { animation: kf-node-c var(--dur) infinite; }
+      @keyframes kf-tag-h3-c { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h3-c { animation: kf-tag-h3-c var(--dur) infinite; }
+      @keyframes kf-chk-c { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-c { animation: kf-chk-c var(--dur) infinite; }
+      @keyframes kf-indeg-pill-c { 0%, 8.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 16.97%, 24.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-c { animation: kf-indeg-pill-c var(--dur) infinite; }
+      @keyframes kf-indeg-c-0 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-c-0 { animation: kf-indeg-c-0 var(--dur) infinite; }
+      @keyframes kf-node-d { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 16.97%, 24.70% { fill: var(--h4-bg); stroke: var(--h4-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h4-glow)); } 25.30%, 33.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 33.63%, 41.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 41.97%, 49.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 50.30%, 58.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 58.63%, 66.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 66.97%, 74.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-d { animation: kf-node-d var(--dur) infinite; }
+      @keyframes kf-tag-h4-d { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h4-d { animation: kf-tag-h4-d var(--dur) infinite; }
+      @keyframes kf-chk-d { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-d { animation: kf-chk-d var(--dur) infinite; }
+      @keyframes kf-indeg-pill-d { 0%, 8.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 16.97%, 24.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-d { animation: kf-indeg-pill-d var(--dur) infinite; }
+      @keyframes kf-indeg-d-0 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-d-0 { animation: kf-indeg-d-0 var(--dur) infinite; }
+      @keyframes kf-node-e { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 41.97%, 49.70% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h1-glow)); } 50.30%, 58.03% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h1-glow)); } 58.63%, 66.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 66.97%, 74.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-e { animation: kf-node-e var(--dur) infinite; }
+      @keyframes kf-tag-h1-e { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h1-e { animation: kf-tag-h1-e var(--dur) infinite; }
+      @keyframes kf-chk-e { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-e { animation: kf-chk-e var(--dur) infinite; }
+      @keyframes kf-indeg-pill-e { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #FFF3E0; stroke: #EF6C00; stroke-width: 2.0; filter: drop-shadow(0 0 4px #FFB74D); } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 41.97%, 49.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-e { animation: kf-indeg-pill-e var(--dur) infinite; }
+      @keyframes kf-indeg-e-0 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-e-0 { animation: kf-indeg-e-0 var(--dur) infinite; }
+      @keyframes kf-indeg-e-1 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-e-1 { animation: kf-indeg-e-1 var(--dur) infinite; }
+      @keyframes kf-indeg-e-2 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-e-2 { animation: kf-indeg-e-2 var(--dur) infinite; }
+      @keyframes kf-node-f { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 41.97%, 49.70% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h2-glow)); } 50.30%, 58.03% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h2-glow)); } 58.63%, 66.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 66.97%, 74.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-f { animation: kf-node-f var(--dur) infinite; }
+      @keyframes kf-tag-h2-f { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h2-f { animation: kf-tag-h2-f var(--dur) infinite; }
+      @keyframes kf-chk-f { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-f { animation: kf-chk-f var(--dur) infinite; }
+      @keyframes kf-indeg-pill-f { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 41.97%, 49.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-f { animation: kf-indeg-pill-f var(--dur) infinite; }
+      @keyframes kf-indeg-f-0 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-f-0 { animation: kf-indeg-f-0 var(--dur) infinite; }
+      @keyframes kf-indeg-f-2 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-f-2 { animation: kf-indeg-f-2 var(--dur) infinite; }
+      @keyframes kf-node-g { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 41.97%, 49.70% { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h3-glow)); } 50.30%, 58.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 58.63%, 66.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 66.97%, 74.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-g { animation: kf-node-g var(--dur) infinite; }
+      @keyframes kf-tag-h3-g { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h3-g { animation: kf-tag-h3-g var(--dur) infinite; }
+      @keyframes kf-chk-g { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-g { animation: kf-chk-g var(--dur) infinite; }
+      @keyframes kf-indeg-pill-g { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #FFF3E0; stroke: #EF6C00; stroke-width: 2.0; filter: drop-shadow(0 0 4px #FFB74D); } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 41.97%, 49.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-g { animation: kf-indeg-pill-g var(--dur) infinite; }
+      @keyframes kf-indeg-g-0 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-g-0 { animation: kf-indeg-g-0 var(--dur) infinite; }
+      @keyframes kf-indeg-g-1 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-g-1 { animation: kf-indeg-g-1 var(--dur) infinite; }
+      @keyframes kf-indeg-g-2 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-g-2 { animation: kf-indeg-g-2 var(--dur) infinite; }
+      @keyframes kf-node-h { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 58.63%, 66.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 66.97%, 74.70% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h1-glow)); } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-h { animation: kf-node-h var(--dur) infinite; }
+      @keyframes kf-tag-h1-h { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h1-h { animation: kf-tag-h1-h var(--dur) infinite; }
+      @keyframes kf-chk-h { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-h { animation: kf-chk-h var(--dur) infinite; }
+      @keyframes kf-indeg-pill-h { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-h { animation: kf-indeg-pill-h var(--dur) infinite; }
+      @keyframes kf-indeg-h-0 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-h-0 { animation: kf-indeg-h-0 var(--dur) infinite; }
+      @keyframes kf-indeg-h-2 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-h-2 { animation: kf-indeg-h-2 var(--dur) infinite; }
+      @keyframes kf-node-i { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 58.63%, 66.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 66.97%, 74.70% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h2-glow)); } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-i { animation: kf-node-i var(--dur) infinite; }
+      @keyframes kf-tag-h2-i { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h2-i { animation: kf-tag-h2-i var(--dur) infinite; }
+      @keyframes kf-chk-i { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-i { animation: kf-chk-i var(--dur) infinite; }
+      @keyframes kf-indeg-pill-i { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #FFF3E0; stroke: #EF6C00; stroke-width: 2.0; filter: drop-shadow(0 0 4px #FFB74D); } 58.63%, 66.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-i { animation: kf-indeg-pill-i var(--dur) infinite; }
+      @keyframes kf-indeg-i-0 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-i-0 { animation: kf-indeg-i-0 var(--dur) infinite; }
+      @keyframes kf-indeg-i-1 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-i-1 { animation: kf-indeg-i-1 var(--dur) infinite; }
+      @keyframes kf-indeg-i-2 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-i-2 { animation: kf-indeg-i-2 var(--dur) infinite; }
+      @keyframes kf-node-j { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 50.30%, 58.03% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 58.63%, 66.37% { fill: var(--h4-bg); stroke: var(--h4-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h4-glow)); } 66.97%, 74.70% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 75.30%, 83.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 83.63%, 91.37% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-j { animation: kf-node-j var(--dur) infinite; }
+      @keyframes kf-tag-h4-j { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h4-j { animation: kf-tag-h4-j var(--dur) infinite; }
+      @keyframes kf-chk-j { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-j { animation: kf-chk-j var(--dur) infinite; }
+      @keyframes kf-indeg-pill-j { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 58.63%, 66.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-j { animation: kf-indeg-pill-j var(--dur) infinite; }
+      @keyframes kf-indeg-j-0 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-j-0 { animation: kf-indeg-j-0 var(--dur) infinite; }
+      @keyframes kf-indeg-j-1 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-j-1 { animation: kf-indeg-j-1 var(--dur) infinite; }
+      @keyframes kf-node-k { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } 75.30%, 83.03% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.6; filter: drop-shadow(0 0 5px var(--ready-glow)); } 83.63%, 91.37% { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 2.8; filter: drop-shadow(0 0 6px var(--h3-glow)); } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 2.0; filter: none; } }
+      .anim-node-k { animation: kf-node-k var(--dur) infinite; }
+      @keyframes kf-tag-h3-k { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tag-h3-k { animation: kf-tag-h3-k var(--dur) infinite; }
+      @keyframes kf-chk-k { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-chk-k { animation: kf-chk-k var(--dur) infinite; }
+      @keyframes kf-indeg-pill-k { 0%, 8.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #FFF3E0; stroke: #EF6C00; stroke-width: 2.0; filter: drop-shadow(0 0 4px #FFB74D); } 75.30%, 83.03% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.0; filter: drop-shadow(0 0 4px var(--ready-glow)); } 83.63%, 91.37% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #E8F5E9; stroke: #43A047; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #90A4AE; stroke-width: 1.4; filter: none; } }
+      .anim-indeg-pill-k { animation: kf-indeg-pill-k var(--dur) infinite; }
+      @keyframes kf-indeg-k-0 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-k-0 { animation: kf-indeg-k-0 var(--dur) infinite; }
+      @keyframes kf-indeg-k-2 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-indeg-k-2 { animation: kf-indeg-k-2 var(--dur) infinite; }
+      @keyframes kf-indeg-k-3 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 1; } }
+      .anim-indeg-k-3 { animation: kf-indeg-k-3 var(--dur) infinite; }
+      @keyframes kf-edge-ae { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 33.63%, 41.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-ae { animation: kf-edge-ae var(--dur) infinite; }
+      @keyframes kf-edge-be { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-be { animation: kf-edge-be var(--dur) infinite; }
+      @keyframes kf-edge-bf { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-bf { animation: kf-edge-bf var(--dur) infinite; }
+      @keyframes kf-edge-cf { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-cf { animation: kf-edge-cf var(--dur) infinite; }
+      @keyframes kf-edge-cg { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-cg { animation: kf-edge-cg var(--dur) infinite; }
+      @keyframes kf-edge-dg { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 33.63%, 41.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-dg { animation: kf-edge-dg var(--dur) infinite; }
+      @keyframes kf-edge-eh { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-eh { animation: kf-edge-eh var(--dur) infinite; }
+      @keyframes kf-edge-fh { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-fh { animation: kf-edge-fh var(--dur) infinite; }
+      @keyframes kf-edge-fi { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-fi { animation: kf-edge-fi var(--dur) infinite; }
+      @keyframes kf-edge-gi { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-gi { animation: kf-edge-gi var(--dur) infinite; }
+      @keyframes kf-edge-gj { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-gj { animation: kf-edge-gj var(--dur) infinite; }
+      @keyframes kf-edge-hk { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 66.97%, 74.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 75.30%, 83.03% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-hk { animation: kf-edge-hk var(--dur) infinite; }
+      @keyframes kf-edge-ik { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 66.97%, 74.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 75.30%, 83.03% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-ik { animation: kf-edge-ik var(--dur) infinite; }
+      @keyframes kf-edge-jk { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 66.97%, 74.70% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-jk { animation: kf-edge-jk var(--dur) infinite; }
+      @keyframes kf-edge-in-a { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 33.63%, 41.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-a { animation: kf-edge-in-a var(--dur) infinite; }
+      @keyframes kf-edge-in-b { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-b { animation: kf-edge-in-b var(--dur) infinite; }
+      @keyframes kf-edge-in-c { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-c { animation: kf-edge-in-c var(--dur) infinite; }
+      @keyframes kf-edge-in-d { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 33.63%, 41.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 41.97%, 49.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-d { animation: kf-edge-in-d var(--dur) infinite; }
+      @keyframes kf-edge-in-e { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-e { animation: kf-edge-in-e var(--dur) infinite; }
+      @keyframes kf-edge-in-f { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-f { animation: kf-edge-in-f var(--dur) infinite; }
+      @keyframes kf-edge-in-g { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 58.63%, 66.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-g { animation: kf-edge-in-g var(--dur) infinite; }
+      @keyframes kf-edge-in-h { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 66.97%, 74.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-h { animation: kf-edge-in-h var(--dur) infinite; }
+      @keyframes kf-edge-in-i { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 66.97%, 74.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-i { animation: kf-edge-in-i var(--dur) infinite; }
+      @keyframes kf-edge-in-j { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 58.63%, 66.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 66.97%, 74.70% { stroke: #43A047; stroke-width: 2.4; filter: none; } 75.30%, 83.03% { stroke: #43A047; stroke-width: 2.4; filter: none; } 83.63%, 91.37% { stroke: #43A047; stroke-width: 2.4; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-j { animation: kf-edge-in-j var(--dur) infinite; }
+      @keyframes kf-edge-in-k { 0%, 8.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 8.63%, 16.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 16.97%, 24.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 25.30%, 33.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 33.63%, 41.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 41.97%, 49.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 50.30%, 58.03% { stroke: #78909C; stroke-width: 2.1; filter: none; } 58.63%, 66.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 66.97%, 74.70% { stroke: #78909C; stroke-width: 2.1; filter: none; } 75.30%, 83.03% { stroke: #EF6C00; stroke-width: 3.3; filter: drop-shadow(0 0 4px #FFB74D); } 83.63%, 91.37% { stroke: #78909C; stroke-width: 2.1; filter: none; } 91.97%, 99.2% { stroke: #43A047; stroke-width: 2.4; filter: none; } 99.8%, 100% { stroke: #78909C; stroke-width: 2.1; filter: none; } }
+      .anim-edge-in-k { animation: kf-edge-in-k var(--dur) infinite; }
+      @keyframes kf-q-slot0 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 50.30%, 58.03% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 58.63%, 66.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 75.30%, 83.03% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } }
+      .anim-q-slot0 { animation: kf-q-slot0 var(--dur) infinite; }
+      @keyframes kf-q0-A { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q0-A { animation: kf-q0-A var(--dur) infinite; }
+      @keyframes kf-q0-E { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q0-E { animation: kf-q0-E var(--dur) infinite; }
+      @keyframes kf-q0-J { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q0-J { animation: kf-q0-J var(--dur) infinite; }
+      @keyframes kf-q0-H { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q0-H { animation: kf-q0-H var(--dur) infinite; }
+      @keyframes kf-q0-K { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q0-K { animation: kf-q0-K var(--dur) infinite; }
+      @keyframes kf-q-slot1 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 58.63%, 66.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } }
+      .anim-q-slot1 { animation: kf-q-slot1 var(--dur) infinite; }
+      @keyframes kf-q1-B { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q1-B { animation: kf-q1-B var(--dur) infinite; }
+      @keyframes kf-q1-F { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q1-F { animation: kf-q1-F var(--dur) infinite; }
+      @keyframes kf-q1-I { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q1-I { animation: kf-q1-I var(--dur) infinite; }
+      @keyframes kf-q-slot2 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } }
+      .anim-q-slot2 { animation: kf-q-slot2 var(--dur) infinite; }
+      @keyframes kf-q2-C { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q2-C { animation: kf-q2-C var(--dur) infinite; }
+      @keyframes kf-q2-G { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q2-G { animation: kf-q2-G var(--dur) infinite; }
+      @keyframes kf-q-slot3 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--ready-glow)); } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.5; stroke-dasharray: 4 3; filter: none; } }
+      .anim-q-slot3 { animation: kf-q-slot3 var(--dur) infinite; }
+      @keyframes kf-q3-D { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q3-D { animation: kf-q3-D var(--dur) infinite; }
+      @keyframes kf-qsize-0 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 1; } }
+      .anim-qsize-0 { animation: kf-qsize-0 var(--dur) infinite; }
+      @keyframes kf-qsize-1 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-qsize-1 { animation: kf-qsize-1 var(--dur) infinite; }
+      @keyframes kf-qsize-2 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-qsize-2 { animation: kf-qsize-2 var(--dur) infinite; }
+      @keyframes kf-qsize-3 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-qsize-3 { animation: kf-qsize-3 var(--dur) infinite; }
+      @keyframes kf-qsize-4 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-qsize-4 { animation: kf-qsize-4 var(--dur) infinite; }
+      @keyframes kf-q-push { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q-push { animation: kf-q-push var(--dur) infinite; }
+      @keyframes kf-q-pop { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-q-pop { animation: kf-q-pop var(--dur) infinite; }
+      @keyframes kf-card-h1 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h1-glow)); } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h1-glow)); } 50.30%, 58.03% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h1-glow)); } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h1-glow)); } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } }
+      .anim-card-h1 { animation: kf-card-h1 var(--dur) infinite; }
+      @keyframes kf-card-h2 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h2-glow)); } 25.30%, 33.03% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h2-glow)); } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h2-glow)); } 50.30%, 58.03% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h2-glow)); } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h2-glow)); } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } }
+      .anim-card-h2 { animation: kf-card-h2 var(--dur) infinite; }
+      @keyframes kf-card-h3 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h3-glow)); } 25.30%, 33.03% { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h3-glow)); } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h3-glow)); } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h3-glow)); } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } }
+      .anim-card-h3 { animation: kf-card-h3 var(--dur) infinite; }
+      @keyframes kf-card-h4 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 16.97%, 24.70% { fill: var(--h4-bg); stroke: var(--h4-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h4-glow)); } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 58.63%, 66.37% { fill: var(--h4-bg); stroke: var(--h4-stroke); stroke-width: 2.3; filter: drop-shadow(0 0 4px var(--h4-glow)); } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.4; filter: none; } }
+      .anim-card-h4 { animation: kf-card-h4 var(--dur) infinite; }
+      @keyframes kf-step-only-1 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 1; } }
+      .anim-step-only-1 { animation: kf-step-only-1 var(--dur) infinite; }
+      @keyframes kf-step-only-2 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-2 { animation: kf-step-only-2 var(--dur) infinite; }
+      @keyframes kf-step-only-3 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-3 { animation: kf-step-only-3 var(--dur) infinite; }
+      @keyframes kf-step-only-4 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-4 { animation: kf-step-only-4 var(--dur) infinite; }
+      @keyframes kf-step-only-5 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-5 { animation: kf-step-only-5 var(--dur) infinite; }
+      @keyframes kf-step-only-6 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-6 { animation: kf-step-only-6 var(--dur) infinite; }
+      @keyframes kf-step-only-7 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-7 { animation: kf-step-only-7 var(--dur) infinite; }
+      @keyframes kf-step-only-8 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-8 { animation: kf-step-only-8 var(--dur) infinite; }
+      @keyframes kf-step-only-9 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-9 { animation: kf-step-only-9 var(--dur) infinite; }
+      @keyframes kf-step-only-10 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-10 { animation: kf-step-only-10 var(--dur) infinite; }
+      @keyframes kf-step-only-11 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-11 { animation: kf-step-only-11 var(--dur) infinite; }
+      @keyframes kf-step-only-12 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-step-only-12 { animation: kf-step-only-12 var(--dur) infinite; }
+      @keyframes kf-stchip-1 { 0%, 8.03% { fill: #ECEFF1; stroke: #546E7A; stroke-width: 2.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #ECEFF1; stroke: #546E7A; stroke-width: 2.2; } }
+      .anim-stchip-1 { animation: kf-stchip-1 var(--dur) infinite; }
+      @keyframes kf-stchip-2 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-2 { animation: kf-stchip-2 var(--dur) infinite; }
+      @keyframes kf-stchip-3 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-3 { animation: kf-stchip-3 var(--dur) infinite; }
+      @keyframes kf-stchip-4 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-4 { animation: kf-stchip-4 var(--dur) infinite; }
+      @keyframes kf-stchip-5 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-5 { animation: kf-stchip-5 var(--dur) infinite; }
+      @keyframes kf-stchip-6 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: var(--h2-bg); stroke: var(--h2-stroke); stroke-width: 2.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-6 { animation: kf-stchip-6 var(--dur) infinite; }
+      @keyframes kf-stchip-7 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-7 { animation: kf-stchip-7 var(--dur) infinite; }
+      @keyframes kf-stchip-8 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: var(--h4-bg); stroke: var(--h4-stroke); stroke-width: 2.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-8 { animation: kf-stchip-8 var(--dur) infinite; }
+      @keyframes kf-stchip-9 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: var(--h1-bg); stroke: var(--h1-stroke); stroke-width: 2.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-9 { animation: kf-stchip-9 var(--dur) infinite; }
+      @keyframes kf-stchip-10 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: var(--ready-bg); stroke: var(--ready-stroke); stroke-width: 2.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-10 { animation: kf-stchip-10 var(--dur) infinite; }
+      @keyframes kf-stchip-11 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: var(--h3-bg); stroke: var(--h3-stroke); stroke-width: 2.2; } 91.97%, 99.2% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-11 { animation: kf-stchip-11 var(--dur) infinite; }
+      @keyframes kf-stchip-12 { 0%, 8.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: var(--done-bg); stroke: var(--done-stroke); stroke-width: 2.2; } 99.8%, 100% { fill: #FFFFFF; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-stchip-12 { animation: kf-stchip-12 var(--dur) infinite; }
+
+
+      /* Cajas contenedoras de Ciclo de cómputo (t1..t4) */
+      .cyc-box     { rx: 9; }
+      .cyc-hdr     { font-size: 10.2px; font-weight: 800; fill: #37474F; text-anchor: middle; }
+      .cyc-badge   { fill: #E8EAF6; stroke: #3949AB; stroke-width: 1.2; rx: 6; }
+      .cyc-b-txt   { font-size: 10.8px; font-weight: 800; fill: var(--ink-primary); text-anchor: middle; opacity: 0; }
+      .speedup-pill{ fill: #E8F5E9; stroke: #2E7D32; stroke-width: 1.2; rx: 6; }
+      .speedup-txt { font-size: 10.2px; font-weight: 800; fill: var(--done-ink); text-anchor: middle; }
+    
+
+      @keyframes kf-cyc0 { 0%, 8.03% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 8.63%, 16.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } }
+      .anim-cyc0 { animation: kf-cyc0 var(--dur) infinite; }
+
+      @keyframes kf-tbadge-cyc0 { 0%, 8.03% { opacity: 1; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 1; } }
+      .anim-tbadge-cyc0 { animation: kf-tbadge-cyc0 var(--dur) infinite; }
+
+      @keyframes kf-cyc1 { 0%, 8.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 16.97%, 24.70% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 25.30%, 33.03% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 33.63%, 41.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-cyc1 { animation: kf-cyc1 var(--dur) infinite; }
+
+      @keyframes kf-tbadge-cyc1 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 1; } 16.97%, 24.70% { opacity: 1; } 25.30%, 33.03% { opacity: 1; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tbadge-cyc1 { animation: kf-tbadge-cyc1 var(--dur) infinite; }
+
+      @keyframes kf-cyc2 { 0%, 8.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 41.97%, 49.70% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 50.30%, 58.03% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 58.63%, 66.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-cyc2 { animation: kf-cyc2 var(--dur) infinite; }
+
+      @keyframes kf-tbadge-cyc2 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 1; } 41.97%, 49.70% { opacity: 1; } 50.30%, 58.03% { opacity: 1; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tbadge-cyc2 { animation: kf-tbadge-cyc2 var(--dur) infinite; }
+
+      @keyframes kf-cyc3 { 0%, 8.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 66.97%, 74.70% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 75.30%, 83.03% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 83.63%, 91.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 91.97%, 99.2% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 99.8%, 100% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-cyc3 { animation: kf-cyc3 var(--dur) infinite; }
+
+      @keyframes kf-tbadge-cyc3 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 1; } 66.97%, 74.70% { opacity: 1; } 75.30%, 83.03% { opacity: 1; } 83.63%, 91.37% { opacity: 0; } 91.97%, 99.2% { opacity: 0; } 99.8%, 100% { opacity: 0; } }
+      .anim-tbadge-cyc3 { animation: kf-tbadge-cyc3 var(--dur) infinite; }
+
+      @keyframes kf-cyc4 { 0%, 8.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 8.63%, 16.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 16.97%, 24.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 25.30%, 33.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 33.63%, 41.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 41.97%, 49.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 50.30%, 58.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 58.63%, 66.37% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 66.97%, 74.70% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 75.30%, 83.03% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } 83.63%, 91.37% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 91.97%, 99.2% { fill: #E8EAF6; stroke: #3949AB; stroke-width: 2.0; } 99.8%, 100% { fill: #FAFAFA; stroke: #CFD8DC; stroke-width: 1.2; } }
+      .anim-cyc4 { animation: kf-cyc4 var(--dur) infinite; }
+
+      @keyframes kf-tbadge-cyc4 { 0%, 8.03% { opacity: 0; } 8.63%, 16.37% { opacity: 0; } 16.97%, 24.70% { opacity: 0; } 25.30%, 33.03% { opacity: 0; } 33.63%, 41.37% { opacity: 0; } 41.97%, 49.70% { opacity: 0; } 50.30%, 58.03% { opacity: 0; } 58.63%, 66.37% { opacity: 0; } 66.97%, 74.70% { opacity: 0; } 75.30%, 83.03% { opacity: 0; } 83.63%, 91.37% { opacity: 1; } 91.97%, 99.2% { opacity: 1; } 99.8%, 100% { opacity: 0; } }
+      .anim-tbadge-cyc4 { animation: kf-tbadge-cyc4 var(--dur) infinite; }
+      [class*="anim-"] {
+        animation-play-state: var(--play-state);
+        animation-delay: var(--anim-delay);
+      }
+
+      .ctrl-btn-bg   { fill: #FFFFFF; stroke: #B0BEC5; stroke-width: 1.4; rx: 7; transition: fill 0.15s, stroke 0.15s; }
+      .ctrl-btn:hover .ctrl-btn-bg { fill: #E8EAF6; stroke: var(--ink-primary); }
+      .ctrl-btn      { cursor: pointer; }
+      .ctrl-ico      { font-size: 12px; font-weight: 800; fill: var(--ink-primary); text-anchor: middle; pointer-events: none; user-select: none; }
+      .ctrl-hint     { font-size: 9.5px; fill: var(--ink-muted); text-anchor: middle; pointer-events: none; user-select: none; }
+      .step-clickable { cursor: pointer; }
+    </style>
+  </defs>
+
+  <!-- ===================================================================== -->
+  <!-- 1. LIENZO, CABECERA Y CONTROLES INTERACTIVOS                          -->
+  <!-- ===================================================================== -->
+  <rect class="bg" x="10" y="10" width="1100" height="876" />
+  <text class="title" x="560" y="42">Ordenación Topológica Paralela (Algoritmo de Kahn · 4 Hilos)</text>
+  <text class="subtitle" x="560" y="64">11 tareas (A..K) resueltas en solo 4 ciclos reales de cómputo (vs 11 secuenciales · 2.75× con 4 hilos)</text>
+
+  <g id="svg-controls" transform="translate(948, 22)" display="none">
+    <g id="btn-prev" class="ctrl-btn" transform="translate(0, 0)">
+      <title>Paso anterior (←)</title>
+      <rect class="ctrl-btn-bg" x="0" y="0" width="38" height="28" />
+      <text class="ctrl-ico" x="19" y="18">◀</text>
+    </g>
+    <g id="btn-toggle" class="ctrl-btn" transform="translate(44, 0)">
+      <title>Pausar / Reanudar (Espacio)</title>
+      <rect class="ctrl-btn-bg" x="0" y="0" width="52" height="28" />
+      <g id="ico-pause" fill="#1A237E" pointer-events="none">
+        <rect x="20" y="8" width="4" height="12" rx="1" />
+        <rect x="28" y="8" width="4" height="12" rx="1" />
+      </g>
+      <polygon id="ico-play" points="21,8 34,14 21,20" fill="#1A237E" pointer-events="none" display="none" />
+    </g>
+    <g id="btn-next" class="ctrl-btn" transform="translate(102, 0)">
+      <title>Paso siguiente (→)</title>
+      <rect class="ctrl-btn-bg" x="0" y="0" width="38" height="28" />
+      <text class="ctrl-ico" x="19" y="18">▶</text>
+    </g>
+    <text id="ctrl-status" class="ctrl-hint" x="70" y="42">Auto · ←/→/Espacio</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 2. PANEL SUPERIOR: DAG DE 11 NODOS EN 4 COLUMNAS                      -->
+  <!-- ===================================================================== -->
+  <g class="pos-dag">
+    <rect class="panel" x="0" y="0" width="1056" height="332" />
+    <text class="panel-title" x="18" y="25">DAG de dependencias (grado de entrada sobre la flecha agrupadora izquierda)</text>
+
+    <!-- Col 1 (x_out = 181) -> Col 2 colectores (x_in = 347) -->
+    <path class="dag-wire anim-edge-ae" d="M 181 74 L 315 74 L 315 109 L 347 109" />
+    <path class="dag-wire anim-edge-be" d="M 181 144 L 315 144 L 315 109" />
+    <path class="dag-wire anim-edge-bf" d="M 181 144 L 330 144 L 330 179 L 347 179" />
+    <path class="dag-wire anim-edge-cf" d="M 181 214 L 330 214 L 330 179" />
+    <path class="dag-wire anim-edge-cg" d="M 181 214 L 315 214 L 315 249 L 347 249" />
+    <path class="dag-wire anim-edge-dg" d="M 181 284 L 315 284 L 315 249" />
+
+    <!-- Col 2 (x_out = 441) -> Col 3 colectores (x_in = 607) -->
+    <path class="dag-wire anim-edge-eh" d="M 441 109 L 607 109" />
+    <path class="dag-wire anim-edge-fh" d="M 441 179 L 560 179 L 560 109 L 607 109" />
+    <path class="dag-wire anim-edge-fi" d="M 441 179 L 607 179" />
+    <path class="dag-wire anim-edge-gi" d="M 441 249 L 580 249 L 580 179 L 607 179" />
+    <path class="dag-wire anim-edge-gj" d="M 441 249 L 607 249" />
+
+    <!-- Col 3 (x_out = 701) -> Col 4 colector K (x_in = 867, 179) -->
+    <path class="dag-wire anim-edge-hk" d="M 701 109 L 835 109 L 835 179 L 867 179" />
+    <path class="dag-wire anim-edge-ik" d="M 701 179 L 867 179" />
+    <path class="dag-wire anim-edge-jk" d="M 701 249 L 835 249 L 835 179" />
+
+    <!-- Puntos de unión en colectores -->
+    <circle class="join-dot" cx="315" cy="109" r="3" />
+    <circle class="join-dot" cx="330" cy="179" r="3" />
+    <circle class="join-dot" cx="315" cy="249" r="3" />
+    <circle class="join-dot" cx="560" cy="109" r="3" />
+    <circle class="join-dot" cx="580" cy="179" r="3" />
+    <circle class="join-dot" cx="835" cy="179" r="3" />
+
+    <g class="pos-node-a">
+      <line class="dag-wire anim-edge-in-a" x1="-68" y1="0" x2="-35" y2="0" stroke-dasharray="4 3" />
+      <use href="#root-origin-dot" xlink:href="#root-origin-dot" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-a" />
+        <text class="indeg-txt mono anim-indeg-a-0" y="3">(0)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-a" />
+      <text class="node-lbl mono" y="5">A</text>
+      <text class="chk-txt anim-chk-a" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h1-a"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h1-bg" /><text class="tag-txt mono" y="-23">⚙ H1</text></g>
+    </g>
+    <g class="pos-node-b">
+      <line class="dag-wire anim-edge-in-b" x1="-68" y1="0" x2="-35" y2="0" stroke-dasharray="4 3" />
+      <use href="#root-origin-dot" xlink:href="#root-origin-dot" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-b" />
+        <text class="indeg-txt mono anim-indeg-b-0" y="3">(0)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-b" />
+      <text class="node-lbl mono" y="5">B</text>
+      <text class="chk-txt anim-chk-b" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h2-b"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h2-bg" /><text class="tag-txt mono" y="-23">⚙ H2</text></g>
+    </g>
+    <g class="pos-node-c">
+      <line class="dag-wire anim-edge-in-c" x1="-68" y1="0" x2="-35" y2="0" stroke-dasharray="4 3" />
+      <use href="#root-origin-dot" xlink:href="#root-origin-dot" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-c" />
+        <text class="indeg-txt mono anim-indeg-c-0" y="3">(0)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-c" />
+      <text class="node-lbl mono" y="5">C</text>
+      <text class="chk-txt anim-chk-c" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h3-c"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h3-bg" /><text class="tag-txt mono" y="-23">⚙ H3</text></g>
+    </g>
+    <g class="pos-node-d">
+      <line class="dag-wire anim-edge-in-d" x1="-68" y1="0" x2="-35" y2="0" stroke-dasharray="4 3" />
+      <use href="#root-origin-dot" xlink:href="#root-origin-dot" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-d" />
+        <text class="indeg-txt mono anim-indeg-d-0" y="3">(0)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-d" />
+      <text class="node-lbl mono" y="5">D</text>
+      <text class="chk-txt anim-chk-d" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h4-d"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h4-bg" /><text class="tag-txt mono" y="-23">⚙ H4</text></g>
+    </g>
+    <g class="pos-node-e">
+      <line class="dag-wire anim-edge-in-e" x1="-68" y1="0" x2="-35" y2="0" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-e" />
+        <text class="indeg-txt mono anim-indeg-e-0" y="3">(0)</text>
+        <text class="indeg-txt mono anim-indeg-e-1" y="3">(1)</text>
+        <text class="indeg-txt mono anim-indeg-e-2" y="3">(2)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-e" />
+      <text class="node-lbl mono" y="5">E</text>
+      <text class="chk-txt anim-chk-e" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h1-e"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h1-bg" /><text class="tag-txt mono" y="-23">⚙ H1</text></g>
+    </g>
+    <g class="pos-node-f">
+      <line class="dag-wire anim-edge-in-f" x1="-68" y1="0" x2="-35" y2="0" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-f" />
+        <text class="indeg-txt mono anim-indeg-f-0" y="3">(0)</text>
+        <text class="indeg-txt mono anim-indeg-f-2" y="3">(2)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-f" />
+      <text class="node-lbl mono" y="5">F</text>
+      <text class="chk-txt anim-chk-f" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h2-f"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h2-bg" /><text class="tag-txt mono" y="-23">⚙ H2</text></g>
+    </g>
+    <g class="pos-node-g">
+      <line class="dag-wire anim-edge-in-g" x1="-68" y1="0" x2="-35" y2="0" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-g" />
+        <text class="indeg-txt mono anim-indeg-g-0" y="3">(0)</text>
+        <text class="indeg-txt mono anim-indeg-g-1" y="3">(1)</text>
+        <text class="indeg-txt mono anim-indeg-g-2" y="3">(2)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-g" />
+      <text class="node-lbl mono" y="5">G</text>
+      <text class="chk-txt anim-chk-g" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h3-g"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h3-bg" /><text class="tag-txt mono" y="-23">⚙ H3</text></g>
+    </g>
+    <g class="pos-node-h">
+      <line class="dag-wire anim-edge-in-h" x1="-68" y1="0" x2="-35" y2="0" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-h" />
+        <text class="indeg-txt mono anim-indeg-h-0" y="3">(0)</text>
+        <text class="indeg-txt mono anim-indeg-h-2" y="3">(2)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-h" />
+      <text class="node-lbl mono" y="5">H</text>
+      <text class="chk-txt anim-chk-h" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h1-h"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h1-bg" /><text class="tag-txt mono" y="-23">⚙ H1</text></g>
+    </g>
+    <g class="pos-node-i">
+      <line class="dag-wire anim-edge-in-i" x1="-68" y1="0" x2="-35" y2="0" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-i" />
+        <text class="indeg-txt mono anim-indeg-i-0" y="3">(0)</text>
+        <text class="indeg-txt mono anim-indeg-i-1" y="3">(1)</text>
+        <text class="indeg-txt mono anim-indeg-i-2" y="3">(2)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-i" />
+      <text class="node-lbl mono" y="5">I</text>
+      <text class="chk-txt anim-chk-i" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h2-i"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h2-bg" /><text class="tag-txt mono" y="-23">⚙ H2</text></g>
+    </g>
+    <g class="pos-node-j">
+      <line class="dag-wire anim-edge-in-j" x1="-68" y1="0" x2="-35" y2="0" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-j" />
+        <text class="indeg-txt mono anim-indeg-j-0" y="3">(0)</text>
+        <text class="indeg-txt mono anim-indeg-j-1" y="3">(1)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-j" />
+      <text class="node-lbl mono" y="5">J</text>
+      <text class="chk-txt anim-chk-j" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h4-j"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h4-bg" /><text class="tag-txt mono" y="-23">⚙ H4</text></g>
+    </g>
+    <g class="pos-node-k">
+      <line class="dag-wire anim-edge-in-k" x1="-68" y1="0" x2="-35" y2="0" />
+      <use href="#in-arrow-tip" xlink:href="#in-arrow-tip" />
+      <g class="pos-indeg">
+        <use href="#indeg-pill" xlink:href="#indeg-pill" class="anim-indeg-pill-k" />
+        <text class="indeg-txt mono anim-indeg-k-0" y="3">(0)</text>
+        <text class="indeg-txt mono anim-indeg-k-2" y="3">(2)</text>
+        <text class="indeg-txt mono anim-indeg-k-3" y="3">(3)</text>
+      </g>
+      <use href="#dag-node-box" xlink:href="#dag-node-box" class="anim-node-k" />
+      <text class="node-lbl mono" y="5">K</text>
+      <text class="chk-txt anim-chk-k" x="17" y="-7">✔</text>
+      <g class="cap-group anim-tag-h3-k"><use href="#worker-badge" xlink:href="#worker-badge" class="tag-h3-bg" /><text class="tag-txt mono" y="-23">⚙ H3</text></g>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 3A. PANEL MEDIO IZQUIERDO: COLA DE LISTOS ready (4 ranuras)           -->
+  <!-- ===================================================================== -->
+  <g class="pos-q-panel">
+    <rect class="panel" x="0" y="0" width="508" height="182" />
+    <text class="panel-title" x="18" y="25">Cola compartida ready (in_degree == 0)</text>
+    <text class="q-stat-lbl mono" x="415" y="25">size =</text>
+    <text class="q-stat-val mono anim-qsize-0" x="466" y="25">0</text>
+    <text class="q-stat-val mono anim-qsize-1" x="466" y="25">1</text>
+    <text class="q-stat-val mono anim-qsize-2" x="466" y="25">2</text>
+    <text class="q-stat-val mono anim-qsize-3" x="466" y="25">3</text>
+    <text class="q-stat-val mono anim-qsize-4" x="466" y="25">4</text>
+
+    <line class="q-rail" x1="100" y1="62" x2="372" y2="62" />
+    <line class="q-rail" x1="100" y1="122" x2="372" y2="122" />
+
+    <g class="cap-group anim-q-pop">
+      <line x1="96" y1="92" x2="36" y2="92" stroke="#1565C0" stroke-width="2.5" marker-end="url(#arrow-pop)" />
+    </g>
+    <text class="q-flow-txt mono cap-group anim-step-only-3"  x="64" y="81" fill="#1565C0">pop(A..D)</text>
+    <text class="q-flow-txt mono cap-group anim-step-only-6"  x="64" y="81" fill="#1565C0">pop(E,F,G)</text>
+    <text class="q-flow-txt mono cap-group anim-step-only-8"  x="64" y="81" fill="#D84315">pop(J)</text>
+    <text class="q-flow-txt mono cap-group anim-step-only-9"  x="64" y="81" fill="#1565C0">pop(H,I)</text>
+    <text class="q-flow-txt mono cap-group anim-step-only-11" x="64" y="81" fill="#00695C">pop(K)</text>
+    <text class="q-idx" x="58" y="109">frente (pop)</text>
+
+    <g transform="translate(136, 92)">
+      <use href="#q-slot-box" xlink:href="#q-slot-box" class="anim-q-slot0" />
+      <g class="cap-group anim-q0-A"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">A</text></g>
+      <g class="cap-group anim-q0-E"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">E</text></g>
+      <g class="cap-group anim-q0-J"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">J</text></g>
+      <g class="cap-group anim-q0-H"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">H</text></g>
+      <g class="cap-group anim-q0-K"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">K</text></g>
+      <text class="q-idx mono" y="38">ready[0]</text>
+    </g>
+    <g transform="translate(202, 92)">
+      <use href="#q-slot-box" xlink:href="#q-slot-box" class="anim-q-slot1" />
+      <g class="cap-group anim-q1-B"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">B</text></g>
+      <g class="cap-group anim-q1-F"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">F</text></g>
+      <g class="cap-group anim-q1-I"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">I</text></g>
+      <text class="q-idx mono" y="38">ready[1]</text>
+    </g>
+    <g transform="translate(268, 92)">
+      <use href="#q-slot-box" xlink:href="#q-slot-box" class="anim-q-slot2" />
+      <g class="cap-group anim-q2-C"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">C</text></g>
+      <g class="cap-group anim-q2-G"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">G</text></g>
+      <text class="q-idx mono" y="38">ready[2]</text>
+    </g>
+    <g transform="translate(334, 92)">
+      <use href="#q-slot-box" xlink:href="#q-slot-box" class="anim-q-slot3" />
+      <g class="cap-group anim-q3-D"><use href="#q-item-pill" xlink:href="#q-item-pill" class="q-item-bg" /><text class="q-item-txt mono" y="5">D</text></g>
+      <text class="q-idx mono" y="38">ready[3]</text>
+    </g>
+
+    <g class="cap-group anim-q-push">
+      <line x1="468" y1="92" x2="380" y2="92" stroke="#EF6C00" stroke-width="2.5" marker-end="url(#arrow-push)" />
+    </g>
+    <text class="q-flow-txt mono cap-group anim-step-only-2"  x="426" y="81" fill="#E65100">push(A..D)</text>
+    <text class="q-flow-txt mono cap-group anim-step-only-5"  x="426" y="81" fill="#E65100">push(E,F,G)</text>
+    <text class="q-flow-txt mono cap-group anim-step-only-7"  x="426" y="81" fill="#E65100">push(J)</text>
+    <text class="q-flow-txt mono cap-group anim-step-only-8"  x="426" y="81" fill="#E65100">push(H,I)</text>
+    <text class="q-flow-txt mono cap-group anim-step-only-10" x="426" y="81" fill="#E65100">push(K)</text>
+    <text class="q-idx" x="434" y="109">final (push)</text>
+
+    <text class="panel-note" x="254" y="165" text-anchor="middle">Sin barreras globales: cualquier tarea con (0) entra de inmediato</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 3B. PANEL MEDIO DERECHO: POOL DE 4 HILOS (2x2)                        -->
+  <!-- ===================================================================== -->
+  <g class="pos-w-panel">
+    <rect class="panel" x="0" y="0" width="532" height="182" />
+    <text class="panel-title" x="18" y="25">4 Hilos</text>
+    <g transform="translate(80, 11)">
+      <rect class="cyc-badge" x="0" y="0" width="114" height="20" />
+      <text class="cyc-b-txt mono anim-tbadge-cyc0" x="57" y="14">Ciclo: Init</text>
+      <text class="cyc-b-txt mono anim-tbadge-cyc1" x="57" y="14">Ciclo: 1 / 4 (t₁)</text>
+      <text class="cyc-b-txt mono anim-tbadge-cyc2" x="57" y="14">Ciclo: 2 / 4 (t₂)</text>
+      <text class="cyc-b-txt mono anim-tbadge-cyc3" x="57" y="14">Ciclo: 3 / 4 (t₃)</text>
+      <text class="cyc-b-txt mono anim-tbadge-cyc4" x="57" y="14">Ciclo: 4 / 4 (t₄)</text>
+    </g>
+    <g transform="translate(202, 11)">
+      <rect class="speedup-pill" x="0" y="0" width="112" height="20" />
+      <text class="speedup-txt mono" x="56" y="14">4 vs 11 (2.75×)</text>
+    </g>
+    <text class="comp-lbl" x="450" y="25">Completadas:</text>
+    <text class="comp-val mono anim-step-only-1" x="458" y="25">0 / 11</text>
+    <text class="comp-val mono anim-step-only-2" x="458" y="25">0 / 11</text>
+    <text class="comp-val mono anim-step-only-3" x="458" y="25">0 / 11</text>
+    <text class="comp-val mono anim-step-only-4" x="458" y="25">2 / 11</text>
+    <text class="comp-val mono anim-step-only-5" x="458" y="25">4 / 11</text>
+    <text class="comp-val mono anim-step-only-6" x="458" y="25">4 / 11</text>
+    <text class="comp-val mono anim-step-only-7" x="458" y="25">5 / 11</text>
+    <text class="comp-val mono anim-step-only-8" x="458" y="25">7 / 11</text>
+    <text class="comp-val mono anim-step-only-9" x="458" y="25">8 / 11</text>
+    <text class="comp-val mono anim-step-only-10" x="458" y="25">10 / 11</text>
+    <text class="comp-val mono anim-step-only-11" x="458" y="25">10 / 11</text>
+    <text class="comp-val mono anim-step-only-12" x="458" y="25">11 / 11 ✔</text>
+
+    <g transform="translate(14, 42)">
+      <rect class="anim-card-h1" x="0" y="0" width="246" height="52" rx="9" />
+      <rect class="w-badge-h1" x="8" y="12" width="54" height="28" />
+      <text class="w-badge-txt mono" x="35" y="30">⚙ H1</text>
+      <text class="w-desc anim-step-only-1" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-2" x="70" y="31">Listo para pop()</text>
+      <text class="w-desc anim-step-only-3" x="70" y="31">pop(A) · Ejecuta</text>
+      <text class="w-desc anim-step-only-4" x="70" y="31">A ✔ ➔ E(2→1)</text>
+      <text class="w-desc anim-step-only-5" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-6" x="70" y="31">pop(E) · Ejecuta</text>
+      <text class="w-desc anim-step-only-7" x="70" y="31">Sigue en E</text>
+      <text class="w-desc anim-step-only-8" x="70" y="31">E ✔ ➔ libera H</text>
+      <text class="w-desc anim-step-only-9" x="70" y="31">pop(H) · Ejecuta</text>
+      <text class="w-desc anim-step-only-10" x="70" y="31">H ✔ ➔ K(2→1)</text>
+      <text class="w-desc anim-step-only-11" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-12" x="70" y="31">Completado ✔</text>
+      <g transform="translate(216, 26) scale(0.84)">
+        <use href="#q-slot-box" xlink:href="#q-slot-box" class="w-slot-empty" />
+        <g class="cap-group anim-step-only-3"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h1" /><text class="w-txt-h1 mono" y="5">A</text></g>
+        <g class="cap-group anim-step-only-4"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">A</text></g>
+        <g class="cap-group anim-step-only-6"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h1" /><text class="w-txt-h1 mono" y="5">E</text></g>
+        <g class="cap-group anim-step-only-7"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h1" /><text class="w-txt-h1 mono" y="5">E</text></g>
+        <g class="cap-group anim-step-only-8"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">E</text></g>
+        <g class="cap-group anim-step-only-9"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h1" /><text class="w-txt-h1 mono" y="5">H</text></g>
+        <g class="cap-group anim-step-only-10"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">H</text></g>
+      </g>
+    </g>
+    <g transform="translate(272, 42)">
+      <rect class="anim-card-h2" x="0" y="0" width="246" height="52" rx="9" />
+      <rect class="w-badge-h2" x="8" y="12" width="54" height="28" />
+      <text class="w-badge-txt mono" x="35" y="30">⚙ H2</text>
+      <text class="w-desc anim-step-only-1" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-2" x="70" y="31">Listo para pop()</text>
+      <text class="w-desc anim-step-only-3" x="70" y="31">pop(B) · Ejecuta</text>
+      <text class="w-desc anim-step-only-4" x="70" y="31">Sigue en B</text>
+      <text class="w-desc anim-step-only-5" x="70" y="31">B ✔ ➔ E(0), F(1)</text>
+      <text class="w-desc anim-step-only-6" x="70" y="31">pop(F) · Ejecuta</text>
+      <text class="w-desc anim-step-only-7" x="70" y="31">Sigue en F</text>
+      <text class="w-desc anim-step-only-8" x="70" y="31">F ✔ ➔ libera I</text>
+      <text class="w-desc anim-step-only-9" x="70" y="31">pop(I) · Ejecuta</text>
+      <text class="w-desc anim-step-only-10" x="70" y="31">I ✔ ➔ push(K)</text>
+      <text class="w-desc anim-step-only-11" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-12" x="70" y="31">Completado ✔</text>
+      <g transform="translate(216, 26) scale(0.84)">
+        <use href="#q-slot-box" xlink:href="#q-slot-box" class="w-slot-empty" />
+        <g class="cap-group anim-step-only-3"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h2" /><text class="w-txt-h2 mono" y="5">B</text></g>
+        <g class="cap-group anim-step-only-4"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h2" /><text class="w-txt-h2 mono" y="5">B</text></g>
+        <g class="cap-group anim-step-only-5"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">B</text></g>
+        <g class="cap-group anim-step-only-6"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h2" /><text class="w-txt-h2 mono" y="5">F</text></g>
+        <g class="cap-group anim-step-only-7"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h2" /><text class="w-txt-h2 mono" y="5">F</text></g>
+        <g class="cap-group anim-step-only-8"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">F</text></g>
+        <g class="cap-group anim-step-only-9"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h2" /><text class="w-txt-h2 mono" y="5">I</text></g>
+        <g class="cap-group anim-step-only-10"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">I</text></g>
+      </g>
+    </g>
+    <g transform="translate(14, 108)">
+      <rect class="anim-card-h3" x="0" y="0" width="246" height="52" rx="9" />
+      <rect class="w-badge-h3" x="8" y="12" width="54" height="28" />
+      <text class="w-badge-txt mono" x="35" y="30">⚙ H3</text>
+      <text class="w-desc anim-step-only-1" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-2" x="70" y="31">Listo para pop()</text>
+      <text class="w-desc anim-step-only-3" x="70" y="31">pop(C) · Ejecuta</text>
+      <text class="w-desc anim-step-only-4" x="70" y="31">Sigue en C</text>
+      <text class="w-desc anim-step-only-5" x="70" y="31">C ✔ ➔ F(0), G(0)</text>
+      <text class="w-desc anim-step-only-6" x="70" y="31">pop(G) · Ejecuta</text>
+      <text class="w-desc anim-step-only-7" x="70" y="31">G ✔ ➔ push(J)</text>
+      <text class="w-desc anim-step-only-8" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-9" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-10" x="70" y="31">notify! por K</text>
+      <text class="w-desc anim-step-only-11" x="70" y="31">pop(K) · Ejecuta</text>
+      <text class="w-desc anim-step-only-12" x="70" y="31">K ✔ · Fin ✔</text>
+      <g transform="translate(216, 26) scale(0.84)">
+        <use href="#q-slot-box" xlink:href="#q-slot-box" class="w-slot-empty" />
+        <g class="cap-group anim-step-only-3"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h3" /><text class="w-txt-h3 mono" y="5">C</text></g>
+        <g class="cap-group anim-step-only-4"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h3" /><text class="w-txt-h3 mono" y="5">C</text></g>
+        <g class="cap-group anim-step-only-5"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">C</text></g>
+        <g class="cap-group anim-step-only-6"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h3" /><text class="w-txt-h3 mono" y="5">G</text></g>
+        <g class="cap-group anim-step-only-7"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">G</text></g>
+        <g class="cap-group anim-step-only-11"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h3" /><text class="w-txt-h3 mono" y="5">K</text></g>
+      </g>
+    </g>
+    <g transform="translate(272, 108)">
+      <rect class="anim-card-h4" x="0" y="0" width="246" height="52" rx="9" />
+      <rect class="w-badge-h4" x="8" y="12" width="54" height="28" />
+      <text class="w-badge-txt mono" x="35" y="30">⚙ H4</text>
+      <text class="w-desc anim-step-only-1" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-2" x="70" y="31">Listo para pop()</text>
+      <text class="w-desc anim-step-only-3" x="70" y="31">pop(D) · Ejecuta</text>
+      <text class="w-desc anim-step-only-4" x="70" y="31">D ✔ ➔ G(2→1)</text>
+      <text class="w-desc anim-step-only-5" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-6" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-7" x="70" y="31">notify! por J</text>
+      <text class="w-desc anim-step-only-8" x="70" y="31">pop(J) · Ejecuta</text>
+      <text class="w-desc anim-step-only-9" x="70" y="31">J ✔ ➔ K(3→2)</text>
+      <text class="w-desc anim-step-only-10" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-11" x="70" y="31">Espera en q_cv</text>
+      <text class="w-desc anim-step-only-12" x="70" y="31">Completado ✔</text>
+      <g transform="translate(216, 26) scale(0.84)">
+        <use href="#q-slot-box" xlink:href="#q-slot-box" class="w-slot-empty" />
+        <g class="cap-group anim-step-only-3"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h4" /><text class="w-txt-h4 mono" y="5">D</text></g>
+        <g class="cap-group anim-step-only-4"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">D</text></g>
+        <g class="cap-group anim-step-only-8"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-h4" /><text class="w-txt-h4 mono" y="5">J</text></g>
+        <g class="cap-group anim-step-only-9"><use href="#q-item-pill" xlink:href="#q-item-pill" class="w-item-done" /><text class="w-txt-done mono" y="5">J</text></g>
+      </g>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 4. PANEL INFERIOR: LÍNEA DE TIEMPO (12 PASOS) + EXPLICACIÓN           -->
+  <!-- ===================================================================== -->
+  <g class="pos-trace">
+    <rect class="panel" x="0" y="0" width="1056" height="174" />
+    <text class="panel-title" x="18" y="18">Unidades reales de cómputo: 4 Ciclos (t₁..t₄) desglosados en subpasos de cámara lenta</text>
+    <text class="panel-note" x="1038" y="18" text-anchor="end">Clic en cualquier subpaso para pausar</text>
+
+    <!-- CAJA 0: Init -->
+    <g transform="translate(16, 26)">
+      <rect class="cyc-box anim-cyc0" x="0" y="0" width="68" height="58" />
+      <text class="cyc-hdr" x="34" y="14">Init (t₀)</text>
+      <g transform="translate(34, 38)" data-step="0">
+        <use href="#step-chip-sm" xlink:href="#step-chip-sm" class="chip-bg anim-stchip-1" />
+        <text class="chip-num" y="-2">0</text>
+        <text class="chip-sub mono" y="10">Inicio</text>
+      </g>
+    </g>
+
+    <!-- CAJA 1: Ciclo 1 (t1 · 4 tareas en paralelo) -->
+    <g transform="translate(92, 26)">
+      <rect class="cyc-box anim-cyc1" x="0" y="0" width="246" height="58" />
+      <text class="cyc-hdr" x="123" y="14">Ciclo 1 (t₁ · 4 tareas ‖)</text>
+      <g transform="translate(43, 38)" data-step="1"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-2" /><text class="chip-num" y="-2">1a</text><text class="chip-sub mono" y="10">push A..D</text></g>
+      <g transform="translate(123, 38)" data-step="2"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-3" /><text class="chip-num" y="-2">1b</text><text class="chip-sub mono" y="10">4 hilos ‖</text></g>
+      <g transform="translate(203, 38)" data-step="3"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-4" /><text class="chip-num" y="-2">1c</text><text class="chip-sub mono" y="10">fin A, D</text></g>
+    </g>
+
+    <!-- CAJA 2: Ciclo 2 (t2 · 3 tareas en paralelo) -->
+    <g transform="translate(346, 26)">
+      <rect class="cyc-box anim-cyc2" x="0" y="0" width="246" height="58" />
+      <text class="cyc-hdr" x="123" y="14">Ciclo 2 (t₂ · 3 tareas ‖)</text>
+      <g transform="translate(43, 38)" data-step="4"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-5" /><text class="chip-num" y="-2">2a</text><text class="chip-sub mono" y="10">push E..G</text></g>
+      <g transform="translate(123, 38)" data-step="5"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-6" /><text class="chip-num" y="-2">2b</text><text class="chip-sub mono" y="10">H1..H3 ‖</text></g>
+      <g transform="translate(203, 38)" data-step="6"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-7" /><text class="chip-num" y="-2">2c</text><text class="chip-sub mono" y="10">fin G→J</text></g>
+    </g>
+
+    <!-- CAJA 3: Ciclo 3 (t3 · 3 tareas en paralelo) -->
+    <g transform="translate(600, 26)">
+      <rect class="cyc-box anim-cyc3" x="0" y="0" width="246" height="58" />
+      <text class="cyc-hdr" x="123" y="14">Ciclo 3 (t₃ · 3 tareas ‖)</text>
+      <g transform="translate(43, 38)" data-step="7"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-8" /><text class="chip-num" y="-2">3a</text><text class="chip-sub mono" y="10">H4:J│H,I</text></g>
+      <g transform="translate(123, 38)" data-step="8"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-9" /><text class="chip-num" y="-2">3b</text><text class="chip-sub mono" y="10">H1,H2‖J✔</text></g>
+      <g transform="translate(203, 38)" data-step="9"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-10" /><text class="chip-num" y="-2">3c</text><text class="chip-sub mono" y="10">fin H,I→K</text></g>
+    </g>
+
+    <!-- CAJA 4: Ciclo 4 (t4 · cierre) -->
+    <g transform="translate(854, 26)">
+      <rect class="cyc-box anim-cyc4" x="0" y="0" width="186" height="58" />
+      <text class="cyc-hdr" x="93" y="14">Ciclo 4 (t₄ · cierre)</text>
+      <g transform="translate(50, 38)" data-step="10"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-11" /><text class="chip-num" y="-2">4a</text><text class="chip-sub mono" y="10">H3: K</text></g>
+      <g transform="translate(136, 38)" data-step="11"><use href="#step-chip" xlink:href="#step-chip" class="chip-bg anim-stchip-12" /><text class="chip-num" y="-2">4b</text><text class="chip-sub mono" y="10">11/11 ✔</text></g>
+    </g>
+
+    <rect class="sub-box" x="16" y="92" width="1024" height="68" />
+    <g class="cap-group anim-step-only-1">
+      <text class="cap-l1-txt" x="528" y="120">Init (t₀) · Conteo inicial de grados de entrada (in_degree):</text>
+      <text class="cap-l2-txt" x="528" y="142">4 raíces con (0): A, B, C, D. Capas intermedias: E, F, G, H, I (2), J (1), y convergencia final K (3).</text>
+    </g>
+    <g class="cap-group anim-step-only-2">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 1 (t₁ · Subpaso 1a) · Las 4 raíces entran juntas a ready:</text>
+      <text class="cap-l2-txt" x="528" y="142">A, B, C y D tienen in_degree == 0 ➔ push(A..D) llena ready[0..3] (size = 4) para arrancar el Ciclo 1.</text>
+    </g>
+    <g class="cap-group anim-step-only-3">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 1 (t₁ · Subpaso 1b) · 4 tareas en paralelo en 1 solo ciclo de CPU:</text>
+      <text class="cap-l2-txt" x="528" y="142">H1 toma A, H2 toma B, H3 toma C y H4 toma D al mismo tiempo (en 1 hilo esto habría tomado 4 ciclos).</text>
+    </g>
+    <g class="cap-group anim-step-only-4">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 1 (t₁ · Subpaso 1c) · H1 termina A y H4 termina D:</text>
+      <text class="cap-l2-txt" x="528" y="142">A resta -1 a E (2→1) y D resta -1 a G (2→1); H2 y H3 siguen completando B y C dentro del Ciclo 1.</text>
+    </g>
+    <g class="cap-group anim-step-only-5">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 2 (t₂ · Subpaso 2a) · B y C terminan ➔ desbloquean E, F y G:</text>
+      <text class="cap-l2-txt" x="528" y="142">E, F y G llegan a (0) ✔ y entran juntas a ready[0..2] (size = 3) para iniciar el Ciclo 2.</text>
+    </g>
+    <g class="cap-group anim-step-only-6">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 2 (t₂ · Subpaso 2b) · 3 tareas en paralelo (H1, H2, H3 ‖):</text>
+      <text class="cap-l2-txt" x="528" y="142">Tres hilos procesan E, F y G simultáneamente en el Ciclo 2 mientras H4 espera en q_cv sin gastar CPU.</text>
+    </g>
+    <g class="cap-group anim-step-only-7">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 2 (t₂ · Subpaso 2c) · Desbloqueo asíncrono: G termina antes que E y F:</text>
+      <text class="cap-l2-txt" x="528" y="142">G baja I (2→1) y libera J (1→0 ✔) ➔ push(J) despierta a H4 sin esperar a que termine toda la capa.</text>
+    </g>
+    <g class="cap-group anim-step-only-8">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 3 (t₃ · Subpaso 3a) · H4 ya ejecuta J ‖ mientras E y F liberan H e I:</text>
+      <text class="cap-l2-txt" x="528" y="142">Sin barrera global: H4 arranca J mientras E y F completan el Ciclo 2 y encolan H e I en ready[0..1].</text>
+    </g>
+    <g class="cap-group anim-step-only-9">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 3 (t₃ · Subpaso 3b) · H1 y H2 ejecutan H e I ‖ mientras H4 termina J:</text>
+      <text class="cap-l2-txt" x="528" y="142">Tres tareas activas en el Ciclo 3: H e I corren en paralelo y J resta -1 al nodo final K (3→2).</text>
+    </g>
+    <g class="cap-group anim-step-only-10">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 3 (t₃ · Subpaso 3c) · H1 termina H y H2 termina I ➔ liberan K:</text>
+      <text class="cap-l2-txt" x="528" y="142">K baja de (2)→(1)→(0) ✔ y entra a ready[0] (size = 1) para el último ciclo de cómputo.</text>
+    </g>
+    <g class="cap-group anim-step-only-11">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 4 (t₄ · Subpaso 4a) · H3 despierta y ejecuta la reducción final K:</text>
+      <text class="cap-l2-txt" x="528" y="142">H3 hace pop(K) y procesa el nodo de cierre K que dependía de H, I y J.</text>
+    </g>
+    <g class="cap-group anim-step-only-12">
+      <text class="cap-l1-txt" x="528" y="120">Ciclo 4 (t₄ · Subpaso 4b) · Completado en 4 ciclos reales (11 / 11 ✔):</text>
+      <text class="cap-l2-txt" x="528" y="142">11 tareas resueltas en 4 ciclos de cómputo (vs 11 en 1 hilo = 2.75× más rápido) respetando cada dependencia.</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 5. LEYENDA AUTOCONTENIDA AL PIE                                       -->
+  <!-- ===================================================================== -->
+  <g class="pos-legend">
+    <rect class="panel" x="0" y="0" width="1056" height="62" />
+
+    <g transform="translate(16, 12)">
+      <text class="leg-title" x="0" y="11" fill="#37474F">➔ (k) Grado de entrada</text>
+      <text class="leg-desc" x="0" y="27">Agrupa aristas entrantes a la izquierda;</text>
+      <text class="leg-desc" x="0" y="40">flecha punteada indica tarea raíz (0).</text>
+    </g>
+    <line class="leg-sep" x1="258" y1="10" x2="258" y2="52" />
+
+    <g transform="translate(274, 12)">
+      <text class="leg-title" x="0" y="11" fill="#E65100">● En cola ready (in_deg == 0)</text>
+      <text class="leg-desc" x="0" y="27">Solo cuando (k) llega a 0 entra a ready</text>
+      <text class="leg-desc" x="0" y="40">sin esperar al resto de su columna.</text>
+    </g>
+    <line class="leg-sep" x1="528" y1="10" x2="528" y2="52" />
+
+    <g transform="translate(544, 12)">
+      <text class="leg-title" x="0" y="11" fill="#0277BD">⚙ H1 ‖ H2 ‖ H3 ‖ H4</text>
+      <text class="leg-desc" x="0" y="27">La ficha tomada de ready aparece en el</text>
+      <text class="leg-desc" x="0" y="40">slot del hilo que la procesa en paralelo.</text>
+    </g>
+    <line class="leg-sep" x1="790" y1="10" x2="790" y2="52" />
+
+    <g transform="translate(806, 12)">
+      <text class="leg-title" x="0" y="11" fill="#2E7D32">✔ Completada y resta -1</text>
+      <text class="leg-desc" x="0" y="27">Al terminar, decrementa atómicamente</text>
+      <text class="leg-desc" x="0" y="40">el (k) de todas sus tareas sucesoras.</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 6. CONTROLADOR INTERACTIVO OPCIONAL (DEGRADACIÓN ELEGANTE)            -->
+  <!-- ===================================================================== -->
+  <script><![CDATA[
+    (function () {
+      const svg = document.documentElement;
+      const controls = document.getElementById("svg-controls");
+      const btnPrev = document.getElementById("btn-prev");
+      const btnToggle = document.getElementById("btn-toggle");
+      const btnNext = document.getElementById("btn-next");
+      const icoPause = document.getElementById("ico-pause");
+      const icoPlay = document.getElementById("ico-play");
+      const statusTxt = document.getElementById("ctrl-status");
+      if (!controls || !btnPrev || !btnToggle || !btnNext) return;
+
+      const DUR_SEC = 36;
+      const DUR_MS = DUR_SEC * 1000;
+      const STEP_TIMES = [1.50, 4.50, 7.50, 10.50, 13.50, 16.50, 19.50, 22.50, 25.50, 28.50, 31.50, 34.50];
+      const N = STEP_TIMES.length;
+
+      let paused = false;
+      let currentStep = 0;
+
+      controls.removeAttribute("display");
+
+      function getAnims() {
+        return typeof svg.getAnimations === "function"
+          ? svg.getAnimations({ subtree: true })
+          : [];
+      }
+
+      function inferCurrentStep() {
+        const anims = getAnims();
+        if (anims.length > 0 && typeof anims[0].currentTime === "number") {
+          const t = ((anims[0].currentTime % DUR_MS) + DUR_MS) % DUR_MS;
+          return Math.min(N - 1, Math.floor((t / DUR_MS) * N));
+        }
+        return currentStep;
+      }
+
+      function updateUi() {
+        if (icoPause) icoPause.setAttribute("display", paused ? "none" : "inline");
+        if (icoPlay) icoPlay.setAttribute("display", paused ? "inline" : "none");
+        statusTxt.textContent = paused
+          ? "Pausa · Paso " + (currentStep + 1) + "/" + N
+          : "Auto · ←/→/Espacio";
+      }
+
+      function seekStep(idx) {
+        currentStep = ((idx % N) + N) % N;
+        paused = true;
+        const sec = STEP_TIMES[currentStep];
+        const anims = getAnims();
+        if (anims.length > 0) {
+          for (const a of anims) {
+            a.pause();
+            a.currentTime = sec * 1000;
+          }
+        } else {
+          svg.style.setProperty("--play-state", "paused");
+          svg.style.setProperty("--anim-delay", "-" + sec + "s");
+        }
+        updateUi();
+      }
+
+      function togglePlay() {
+        const anims = getAnims();
+        if (!paused) {
+          currentStep = inferCurrentStep();
+          paused = true;
+          if (anims.length > 0) {
+            for (const a of anims) a.pause();
+          } else {
+            svg.style.setProperty("--play-state", "paused");
+          }
+        } else {
+          paused = false;
+          if (anims.length > 0) {
+            for (const a of anims) a.play();
+          } else {
+            svg.style.setProperty("--play-state", "running");
+          }
+        }
+        updateUi();
+      }
+
+      btnToggle.addEventListener("click", togglePlay);
+      btnPrev.addEventListener("click", function () {
+        const base = paused ? currentStep : inferCurrentStep();
+        seekStep(base - 1);
+      });
+      btnNext.addEventListener("click", function () {
+        const base = paused ? currentStep : inferCurrentStep();
+        seekStep(base + 1);
+      });
+
+      document.querySelectorAll("[data-step]").forEach(function (el) {
+        el.classList.add("step-clickable");
+        el.addEventListener("click", function () {
+          seekStep(parseInt(el.getAttribute("data-step"), 10));
+        });
+      });
+
+      window.addEventListener("keydown", function (e) {
+        if (e.key === " " || e.code === "Space") {
+          e.preventDefault();
+          togglePlay();
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          const base = paused ? currentStep : inferCurrentStep();
+          seekStep(base - 1);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          const base = paused ? currentStep : inferCurrentStep();
+          seekStep(base + 1);
+        }
+      });
+
+      updateUi();
+    })();
+  ]]></script>
+</svg>
