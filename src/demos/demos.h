@@ -31,6 +31,8 @@ void DemoGotoxy();
 void DemoBTree();
 /** @brief Demostración animada de hoja de cálculo multi-ventana (`HashTable` + `BinaryTree` AST + `gotoxy`). */
 void DemoSpreadsheet();
+/** @brief Demostración de Grafo ponderado con persistencia, concurrencia, A* y visualización VTK 3D. */
+void DemoGraph(bool interactive_vtk = false);
 /** @brief Inicia la interfaz TUI interactiva de 4 ventanas para la hoja de cálculo. */
 void RunInteractiveSpreadsheet();
 

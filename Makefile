@@ -1,8 +1,34 @@
 CXX        := g++
-CXXFLAGS   := -std=c++23 -O2
+CXXFLAGS   := -std=c++23 -O2 -pthread
+VTK_INC_DIR := $(firstword $(wildcard /usr/include/vtk-9* /usr/local/include/vtk-9*))
+VTK_VER     := $(patsubst vtk-%,%,$(notdir $(VTK_INC_DIR)))
+ifneq ($(VTK_INC_DIR),)
+VTK_CXXFLAGS := -I$(VTK_INC_DIR)
+VTK_LDLIBS   := -Wl,--as-needed \
+	-lvtkRenderingOpenGL2-$(VTK_VER) \
+	-lvtkInteractionStyle-$(VTK_VER) \
+	-lvtkRenderingFreeType-$(VTK_VER) \
+	-lvtkRenderingAnnotation-$(VTK_VER) \
+	-lvtkRenderingCore-$(VTK_VER) \
+	-lvtkRenderingUI-$(VTK_VER) \
+	-lvtkFiltersSources-$(VTK_VER) \
+	-lvtkFiltersGeneral-$(VTK_VER) \
+	-lvtkFiltersCore-$(VTK_VER) \
+	-lvtkIOImage-$(VTK_VER) \
+	-lvtkIOCore-$(VTK_VER) \
+	-lvtkCommonExecutionModel-$(VTK_VER) \
+	-lvtkCommonDataModel-$(VTK_VER) \
+	-lvtkCommonTransforms-$(VTK_VER) \
+	-lvtkCommonMath-$(VTK_VER) \
+	-lvtkCommonCore-$(VTK_VER) \
+	-lvtksys-$(VTK_VER)
+else
+VTK_CXXFLAGS :=
+VTK_LDLIBS   :=
+endif
 TARGET     := main
-SRCS       := src/main.cpp src/demos/demos.cpp
-HEADERS    := src/demos/demos.h src/types.h $(wildcard src/texcel/*.h) $(wildcard src/texcel/helpers/*.h) src/utilities/clipped_graph_renderer.h
+SRCS       := src/main.cpp src/demos/demos.cpp src/lab/lab.cpp
+HEADERS    := src/demos/demos.h src/types.h $(wildcard src/containers/graphs/*.h) $(wildcard src/containers/trees/*.h) $(wildcard src/containers/lists/*.h) src/containers/hash_table.h src/containers/vector.h $(wildcard src/texcel/*.h) $(wildcard src/texcel/helpers/*.h) $(wildcard src/lab/*.h) $(wildcard src/lab/*/*.h) src/utilities/clipped_graph_renderer.h src/utilities/layouts.h $(wildcard src/utilities/layouts/*.h) src/utilities/vtk_graph_viewer.h
 TEST_SRCS  := $(wildcard tests/*/unit/*.cpp)
 E2E_SRCS   := $(wildcard tests/*/e2e/*.py)
 PR_OUT     := tmp/pr_comment.md
@@ -11,7 +37,7 @@ DOCS_PORT  ?= 8000
 DEMO_SPEED ?= 1.0
 DB_COMPOSE := db/compose.yml
 
-.PHONY: all run texcel demo test test-unit test-e2e test-perf pr docs clean db-up db-run db-down help
+.PHONY: all run lab texcel graph demo deps-vtk test test-unit test-e2e test-perf pr docs clean db-up db-run db-down help
 
 ##@ Compilación y ejecución
 
@@ -19,15 +45,27 @@ DB_COMPOSE := db/compose.yml
 all: clean $(TARGET) run
 
 $(TARGET): $(SRCS) $(HEADERS)
-	$(CXX) $(CXXFLAGS) $(SRCS) -o $(TARGET)
+	$(CXX) $(CXXFLAGS) $(VTK_CXXFLAGS) $(SRCS) -o $(TARGET) $(VTK_LDLIBS)
 
 ## Compila y ejecuta el binario principal.
 run: $(TARGET)
 	./$(TARGET)
 
+## Ejecuta el Laboratorio interactivo multi-ventana de estructuras de datos (--lab).
+lab: $(TARGET)
+	./$(TARGET) --lab
+
 ## Ejecuta la aplicación en modo Texcel (--texcel).
 texcel: $(TARGET)
 	./$(TARGET) --texcel
+
+## Ejecuta la demostración interactiva 3D del grafo y A* en VTK (--graph).
+graph: $(TARGET)
+	./$(TARGET) --graph
+
+## Instala las dependencias de sistema necesarias para la visualización VTK 9.
+deps-vtk:
+	sudo apt-get update && sudo apt-get install -y libvtk9-dev xvfb
 
 ## Ejecuta la demo interactiva en vivo de Texcel en tmux (S=1.0 velocidad por defecto).
 texcel-demo: $(TARGET)
@@ -48,7 +86,7 @@ test-unit: $(HEADERS) $(TEST_SRCS)
 	@for src in $(TEST_SRCS); do \
 		bin="/tmp/$$(basename $$src .cpp)"; \
 		echo "Running $$src..."; \
-		$(CXX) $(CXXFLAGS) "$$src" -o "$$bin" && "$$bin" && rm -f "$$bin" || exit 1; \
+		$(CXX) $(CXXFLAGS) $(VTK_CXXFLAGS) "$$src" -o "$$bin" $(VTK_LDLIBS) && "$$bin" && rm -f "$$bin" || exit 1; \
 	done
 
 ## Ejecuta las pruebas end-to-end en Python sobre $(TARGET).

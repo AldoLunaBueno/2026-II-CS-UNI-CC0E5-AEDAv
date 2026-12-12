@@ -26,11 +26,14 @@
 #include "../containers/trees/b_tree.h"
 #include "../containers/trees/b_star_tree.h"
 #include "../containers/trees/b_plus_tree.h"
+#include "../containers/graphs/graph.h"
+#include "../containers/graphs/astar.h"
 #include "../utilities/print_colored.h"
 #include "../utilities/gotoxy.h"
 #include "../utilities/render.h"
 #include "../utilities/clipped_graph_renderer.h"
 #include "../utilities/layouts.h"
+#include "../utilities/vtk_graph_viewer.h"
 #include "../texcel/texcel.h"
 #include "demos.h"
 using namespace std;
@@ -1050,4 +1053,174 @@ void RunInteractiveSpreadsheet() {
     SpreadsheetEngine engine;
     SpreadsheetTUI tui(engine, cout);
     tui.runInteractive();
+}
+
+void DemoGraph(bool interactive_vtk) {
+    cout << "\n";
+    cout << styled(" █ Pruebas para Graph (Persistencia + Concurrencia + A* + VTK 3D) ").pure_black().bg_bright_cyan() << "\n\n";
+
+    // 1. Construccion concurrente de una red espacial 3D ponderada
+    DirectedGraph<string, double> g;
+    struct VSpec { string name; GraphCoord3D pos; Ref ref; };
+    const vector<VSpec> nodes = {
+        {"Lima Centro",  { 0.0,  0.0,  0.0}, 1},
+        {"Callao",       {-4.0,  1.5,  1.0}, 2},
+        {"Miraflores",   { 1.5, -3.5,  0.5}, 3},
+        {"San Isidro",   { 2.0, -1.0,  1.2}, 4},
+        {"Surco",        { 5.5, -4.0,  2.0}, 5},
+        {"La Molina",    { 8.0,  0.5,  3.5}, 6},
+        {"San Borja",    { 5.0,  0.0,  1.8}, 7},
+        {"Ate",          {10.5,  2.5,  4.2}, 8},
+        {"Chorrillos",   { 1.0, -7.0,  0.2}, 9},
+        {"UNI Rimac",    { 1.2,  4.5,  2.5}, 10},
+        {"Comas",        { 0.5,  9.0,  4.0}, 11},
+        {"Aeropuerto",   {-3.2,  4.8,  2.8}, 12},
+    };
+
+    {
+        vector<thread> workers;
+        const size_t nThreads = 4;
+        for (size_t t = 0; t < nThreads; ++t) {
+            workers.emplace_back([&, t]() {
+                for (size_t i = t; i < nodes.size(); i += nThreads) {
+                    g.addVertex(nodes[i].name, nodes[i].pos, nodes[i].ref);
+                }
+            });
+        }
+        for (auto& w : workers) w.join();
+    }
+
+    struct ESpec { string u; string v; double w; };
+    const vector<ESpec> edges = {
+        {"Lima Centro", "Callao",       4.4},
+        {"Lima Centro", "San Isidro",   2.6},
+        {"Lima Centro", "UNI Rimac",    5.2},
+        {"Callao",      "Aeropuerto",   3.9},
+        {"Callao",      "Miraflores",   7.8},
+        {"Aeropuerto",  "UNI Rimac",    4.6},
+        {"Aeropuerto",  "Comas",        5.8},
+        {"UNI Rimac",   "Comas",        4.8},
+        {"UNI Rimac",   "San Borja",    6.2},
+        {"San Isidro",  "Miraflores",   2.7},
+        {"San Isidro",  "San Borja",    3.3},
+        {"Miraflores",  "Chorrillos",   3.7},
+        {"Miraflores",  "Surco",        4.5},
+        {"Chorrillos",  "Surco",        5.8},
+        {"San Borja",   "Surco",        4.2},
+        {"San Borja",   "La Molina",    3.6},
+        {"Surco",       "La Molina",    5.4},
+        {"La Molina",   "Ate",          3.4},
+        {"Comas",       "Ate",         12.2},
+    };
+
+    {
+        vector<thread> workers;
+        const size_t nThreads = 4;
+        for (size_t t = 0; t < nThreads; ++t) {
+            workers.emplace_back([&, t]() {
+                for (size_t i = t; i < edges.size(); i += nThreads) {
+                    g.addEdge(edges[i].u, edges[i].v, edges[i].w);
+                    g.addEdge(edges[i].v, edges[i].u, edges[i].w);
+                }
+            });
+        }
+        for (auto& w : workers) w.join();
+    }
+
+    cout << "- Vertices insertados concurrentemente: " << g.vertexCount()
+         << " | Aristas dirigidas: " << g.edgeCount() << "\n";
+
+    // 2. Persistencia estandar Printable / Readable hacia output/graph_test.txt
+    init_directories();
+    filesystem::path graph_file = OUTPUT_DIR_PATH / "graph_test.txt";
+    {
+        ofstream ofs(graph_file, ios::trunc);
+        ofs << g << "\n";
+    }
+
+    DirectedGraph<string, double> restored;
+    {
+        ifstream ifs(graph_file);
+        ifs >> restored;
+    }
+
+    cout << "- Persistencia Printable/Readable verificada: |V|=" << restored.vertexCount()
+         << ", |E|=" << restored.edgeCount()
+         << " (archivo: " << graph_file.string() << ")\n";
+
+    // 3. Busquedas A*: Secuencial vs Bidireccional Paralela vs Lote Paralelo
+    const string origin = "Chorrillos";
+    const string target = "Comas";
+
+    auto seq_res = astar(restored, origin, target, GraphHeuristics::Euclidean3D{});
+    auto bi_res  = astar_bidirectional_parallel(restored, origin, target,
+                                                GraphHeuristics::Euclidean3D{},
+                                                GraphHeuristics::Euclidean3D{});
+    auto dij_res = astar(restored, origin, target, GraphHeuristics::ZeroHeuristic{});
+
+    cout << "\n" << styled(" ◉ A* Secuencial vs Bidireccional Paralelo vs Dijkstra: ").pure_black().bg_bright_green() << "\n";
+    auto print_route = [](const string& label, const auto& r) {
+        cout << "  " << label << ": found=" << (r.found ? "true" : "false")
+             << ", cost=" << r.totalCost
+             << ", expanded=" << r.expandedNodes
+             << ", time=" << fixed << setprecision(1) << r.elapsedMicroseconds << " us\n"
+             << "    ruta: ";
+        for (size_t i = 0; i < r.path.size(); ++i) {
+            if (i > 0) cout << " -> ";
+            cout << r.path[i].getValue();
+        }
+        cout << "\n";
+    };
+    print_route("Dijkstra (h=0)   ", dij_res);
+    print_route("A* Secuencial    ", seq_res);
+    print_route("A* Bidir Paralelo", bi_res);
+
+    vector<pair<string, string>> batchQueries = {
+        {"Chorrillos", "Comas"},
+        {"Callao",     "Ate"},
+        {"Miraflores", "Aeropuerto"},
+        {"Surco",      "UNI Rimac"},
+    };
+    auto batchRes = astar_batch_parallel(restored, batchQueries, GraphHeuristics::Euclidean3D{});
+    cout << "  A* Lote Paralelo (" << batchRes.size() << " consultas concurrentes):";
+    for (size_t i = 0; i < batchRes.size(); ++i) {
+        cout << " [" << batchQueries[i].first << "->" << batchQueries[i].second
+             << "=" << batchRes[i].totalCost << "]";
+    }
+    cout << "\n\n";
+
+    // 4. Visualizacion 2D en terminal con Drawable + GraphLayout
+    auto graph_painter = [](const auto& node, GraphNodeRole role) {
+        string text = "[" + node.getValue().getKey() + "]";
+        switch (role) {
+        case GraphNodeRole::Start:        return styled(text).pure_black().bg_bright_green().bold().str();
+        case GraphNodeRole::Goal:         return styled(text).bright_white().bg_red().bold().str();
+        case GraphNodeRole::Meeting:      return styled(text).pure_black().bg_bright_magenta().bold().str();
+        case GraphNodeRole::ShortestPath: return styled(text).pure_black().bg_bright_cyan().bold().str();
+        case GraphNodeRole::Visited:      return styled(text).bright_cyan().bold().str();
+        case GraphNodeRole::Frontier:     return styled(text).bright_yellow().str();
+        default:                          return text;
+        }
+    };
+
+    GraphLayout layout2d(graph_painter, true, 64, 14);
+    layout2d.highlightAStar(bi_res);
+    cout << styled(" ◉ Vista 2D en Terminal (Drawable + GraphLayout + traza A*): ").pure_black().bg_bright_yellow() << "\n";
+    restored.draw(layout2d, ConsoleGraphRenderer(cout));
+    cout << "\n";
+
+    // 5. Visualizacion 3D con VTK 9 (Offscreen PNG en lote / Ventana interactiva con --graph)
+    VtkGraphOptions vtkOpts;
+    vtkOpts.windowTitle = "AEDAv - Red Espacial 3D + A* Bidireccional (VTK 9)";
+    const string pngOut = (OUTPUT_DIR_PATH / "graph_astar_3d.png").string();
+
+    if (interactive_vtk) {
+        cout << styled("Abriendo ventana 3D interactiva VTK... (Space: animar A*, Q: salir)").bright_cyan() << "\n";
+        VtkGraphViewer::showInteractive(restored, &bi_res, vtkOpts);
+    } else {
+        const bool ok = VtkGraphViewer::renderToPng(restored, pngOut, &bi_res, vtkOpts);
+        cout << "  [VTK 3D] Renderizado offscreen: " << (ok ? "OK" : "FALLO")
+             << " -> " << pngOut << "\n";
+        cout << styled("Tip: Ejecuta 'make graph' o './main --graph' para abrir la ventana 3D interactiva VTK.").bright_cyan() << "\n\n";
+    }
 }

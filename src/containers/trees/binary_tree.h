@@ -301,15 +301,14 @@ public:
      * @return Puntero mutable al valor encontrado, o `nullptr` si no existe.
      */
     value_type* find(const value_type& value) {
-        NodePtr node = m_pRoot;
-        while (node) {
-            auto branch = Compare()(node->getValue(), value);
-            if (!branch && !Compare()(value, node->getValue())) {
-                return &(node->value());
-            }
-            node = node->m_pChild[1-branch];
-        }
-        return nullptr;
+        NodePtr node = find_node_unlocked(m_pRoot, value);
+        return node ? &(node->value()) : nullptr;
+    }
+
+    /** @brief Sobrecarga de solo lectura de `find()` para consultas concurrentes seguras. */
+    const value_type* find(const value_type& value) const {
+        NodePtr node = find_node_unlocked(m_pRoot, value);
+        return node ? &(node->value()) : nullptr;
     }
 
     /**
@@ -320,14 +319,55 @@ public:
      */
     template <typename K, typename ThreeWay>
     value_type* find_by(const K& key, ThreeWay cmp) {
-        NodePtr node = m_pRoot;
+        NodePtr node = find_node_by_unlocked(m_pRoot, key, cmp);
+        return node ? &(node->value()) : nullptr;
+    }
+
+    /** @brief Sobrecarga de solo lectura de `find_by()` para consultas concurrentes seguras. */
+    template <typename K, typename ThreeWay>
+    const value_type* find_by(const K& key, ThreeWay cmp) const {
+        NodePtr node = find_node_by_unlocked(m_pRoot, key, cmp);
+        return node ? &(node->value()) : nullptr;
+    }
+
+    /**
+     * @brief Busca un elemento mediante una clave heterogénea y lo elimina rebalanceando el árbol.
+     * @return `true` si el nodo existía y fue eliminado, `false` en caso contrario.
+     */
+    template <typename K, typename ThreeWay>
+    bool remove_by(const K& key, ThreeWay cmp) {
+        std::lock_guard lock(this->m_mutex);
+        NodePtr node = find_node_by_unlocked(m_pRoot, key, cmp);
+        if (!node) return false;
+        NodePtr parent = internalRemove(node);
+        rebalance(parent);
+        return true;
+    }
+
+private:
+    static NodePtr find_node_unlocked(NodePtr root, const value_type& value) {
+        NodePtr node = root;
+        while (node) {
+            auto branch = Compare()(node->getValue(), value);
+            if (!branch && !Compare()(value, node->getValue())) {
+                return node;
+            }
+            node = node->m_pChild[1-branch];
+        }
+        return nullptr;
+    }
+
+    template <typename K, typename ThreeWay>
+    static NodePtr find_node_by_unlocked(NodePtr root, const K& key, ThreeWay cmp) {
+        NodePtr node = root;
         while (node) {
             auto ord = cmp(node->getValue(), key);
-            if (ord == 0) return &(node->value());
+            if (ord == 0) return node;
             node = node->m_pChild[ord > 0];
         }
         return nullptr;
     }
+public:
 
     /**
      * @brief Busca un valor equivalente en el árbol o lo inserta si no existe, en un solo recorrido.

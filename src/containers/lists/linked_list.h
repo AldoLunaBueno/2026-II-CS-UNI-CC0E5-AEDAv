@@ -67,9 +67,9 @@ struct LinkedListDescTraits : public DescendingTraits<T>, public LinkedListTrait
 template <typename Traits, template <typename> typename... Mixins>
 class BaseLinkedList;
 
-/** @brief Alias estándar de lista simplemente enlazada. */
+/** @brief Alias estándar de lista simplemente enlazada con soporte `Drawable`. */
 template <typename Traits>
-using LinkedList = BaseLinkedList<Traits, Callable, Searchable, Applicable, Printable, Readable>;
+using LinkedList = BaseLinkedList<Traits, Callable, Searchable, Applicable, Printable, Readable, Drawable>;
 
 /**
  * @class BaseLinkedList

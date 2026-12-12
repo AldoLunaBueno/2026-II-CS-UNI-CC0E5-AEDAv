@@ -70,9 +70,9 @@ struct VectorDescTraits : public DescendingTraits<T>, public VectorTraits<T> {};
 template <typename Traits, template <typename> typename... Mixins>
 class BaseVector;
 
-/** @brief Alias estándar de vector equipado con mixins de consulta, mutación, reversa y serialización. */
+/** @brief Alias estándar de vector equipado con mixins de consulta, mutación, reversa, serialización y visualización. */
 template <typename Traits>
-using Vector = BaseVector<Traits, Callable, Applicable, Searchable, Reversible, Printable, Readable>;
+using Vector = BaseVector<Traits, Callable, Applicable, Searchable, Reversible, Printable, Readable, Drawable>;
 
 /**
  * @class BaseVector

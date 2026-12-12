@@ -48,9 +48,9 @@ struct DoubleLinkedListDescTraits : public DescendingTraits<T>, public DoubleLin
 template <typename Traits, template <typename> typename... Mixins>
 class BaseDoubleLinkedList;
 
-/** @brief Alias estándar de lista doblemente enlazada con soporte `Reversible`. */
+/** @brief Alias estándar de lista doblemente enlazada con soporte `Reversible` y `Drawable`. */
 template <typename Traits>
-using DoubleLinkedList = BaseDoubleLinkedList<Traits, Callable, Searchable, Applicable, Reversible, Printable, Readable>;
+using DoubleLinkedList = BaseDoubleLinkedList<Traits, Callable, Searchable, Applicable, Reversible, Printable, Readable, Drawable>;
 
 /**
  * @class BaseDoubleLinkedList

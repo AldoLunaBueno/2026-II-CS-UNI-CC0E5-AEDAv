@@ -8,6 +8,7 @@
 #define __HEAP_H__
 #include "../core/general_container.h"
 #include "../vector.h"
+#include <stdexcept>
 
 /** @brief Rasgos base de nodo e iterador para `BaseHeap`. */
 template <typename T>
@@ -27,9 +28,9 @@ struct HeapDescTraits : public DescendingTraits<T>, public HeapTraits<T> {};
 template <typename Traits, template <typename> typename... Mixins>
 class BaseHeap;
 
-/** @brief Alias estándar de montículo con mixins de consulta, mutación y serialización. */
+/** @brief Alias estándar de montículo con mixins de consulta, mutación, serialización y visualización. */
 template <typename Traits>
-using Heap = BaseHeap<Traits, Callable, Applicable, Printable, Readable>;
+using Heap = BaseHeap<Traits, Callable, Applicable, Printable, Readable, Drawable>;
 
 /**
  * @class BaseHeap
@@ -80,6 +81,16 @@ public:
     size_t size() const {
         std::lock_guard lock(m_mutex);
         return m_data.size();
+    }
+
+    /** @brief Acceso de solo lectura al vector subyacente del montículo. */
+    const Vector<VectorAscTraits<value_type>>& rawVector() const { return m_data; }
+
+    /** @brief Retorna el nodo extremo (raíz) del montículo sin extraerlo. */
+    const Node& top() const {
+        std::lock_guard lock(m_mutex);
+        if (m_data.empty()) throw std::out_of_range("Heap vacio");
+        return m_data[0];
     }
 
     /** @brief Inserta `(value, ref)` y restaura la propiedad de montículo hacia arriba. */

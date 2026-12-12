@@ -22,6 +22,11 @@
  */
 
 /**
+ * @defgroup graphs Grafos y Búsquedas Heurísticas
+ * @brief Grafos genéricos ponderados (`BaseGraph`, `DirectedGraph`, `UndirectedGraph`) con persistencia, concurrencia y búsquedas A* secuencial y paralelas.
+ */
+
+/**
  * @defgroup visualization Visualización y Consola
  * @brief Estilos ANSI, lienzo matricial `Canvas2D`, renderizadores y layouts 2D.
  * @{

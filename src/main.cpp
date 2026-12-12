@@ -5,6 +5,7 @@
  */
 
 #include "demos/demos.h"
+#include "lab/lab.h"
 #include <string_view>
 
 using namespace std;
@@ -19,12 +20,20 @@ using namespace std;
 int main(int argc, char* argv[]) {
     for (TX i = 1; i < argc; ++i) {
         std::string_view arg(argv[i]);
+        if (arg == "--lab" || arg == "-l" || arg == "lab") {
+            RunInteractiveLab();
+            return 0;
+        }
         if (arg == "--texcel" || arg == "--excel" || arg == "-e" || arg == "texcel" || arg == "excel") {
             RunInteractiveSpreadsheet();
             return 0;
         }
         if (arg == "--btree" || arg == "btree") {
             DemoBTree();
+            return 0;
+        }
+        if (arg == "--graph" || arg == "--vtk" || arg == "graph") {
+            DemoGraph(true);
             return 0;
         }
     }
@@ -39,5 +48,6 @@ int main(int argc, char* argv[]) {
     DemoGotoxy();
     DemoBTree();
     DemoSpreadsheet();
+    DemoGraph(false);
     return 0;
 }

@@ -90,9 +90,9 @@ struct HashTableTraits : public AscendingTraits<HashEntry<_Key, _Value>>{
 template <typename Traits, template <typename> typename... Mixins>
 class BaseHashTable;
 
-/** @brief Alias estándar de tabla asociativa con mixins de consulta y serialización. */
+/** @brief Alias estándar de tabla asociativa con mixins de consulta, reversa, serialización y visualización. */
 template <typename Traits>
-using HashTable = BaseHashTable<Traits, Callable, Printable, Readable>;
+using HashTable = BaseHashTable<Traits, Callable, Reversible, Printable, Readable, Drawable>;
 
 /**
  * @class BaseHashTable
@@ -110,6 +110,7 @@ public:
     using Key       = typename Pair::Key;
     using Value     = typename Pair::Value;
     using typename Parent::ForwardIterator;
+    using BackwardIterator = typename Traits::BackwardIterator;
     using typename Parent::Node;
 protected:
     using Parent::Parent;
@@ -129,6 +130,8 @@ public:
      * @return Puntero mutable al valor asociado, o `nullptr` si no existe.
      */
     Value* find(const Key& key);
+    /** @brief Sobrecarga de solo lectura de `find()`. */
+    const Value* find(const Key& key) const;
 
     /** @brief Consulta de solo lectura sin bloqueo para fases concurrentes donde la estructura del árbol es inmutable. */
     Value* find_unlocked(const Key& key) {
@@ -138,6 +141,14 @@ public:
         return pair_found ? &(pair_found->value()) : nullptr;
     }
 
+    /** @brief Sobrecarga `const` de `find_unlocked()` para lectores paralelos. */
+    const Value* find_unlocked(const Key& key) const {
+        const Pair* pair_found = m_data.find_by(key, [](const Pair& e, const Key& k) {
+            return e.getKey() <=> k;
+        });
+        return pair_found ? &(pair_found->getValue()) : nullptr;
+    }
+
     /** @brief Construye el `BaseAVLTree` interno balanceado en $O(N)$ desde elementos ya ordenados en `InOrder`. */
     template <typename Runner, typename MakerFn>
     void buildFromInOrder(size_t count, Runner&& run_parallel, MakerFn&& make_node) {
@@ -145,18 +156,32 @@ public:
         m_data.buildFromInOrder(count, std::forward<Runner>(run_parallel), std::forward<MakerFn>(make_node));
     }
 
-    /**
-     * @brief Verifica si `key` existe en la tabla.
+    /** @brief Verifica si `key` existe en la tabla.
      * @param key Clave a consultar.
      * @return `true` si la clave está presente, `false` en caso contrario.
      */
     bool contains(const Key& key);
+    /** @brief Sobrecarga `const` de `contains()`. */
+    bool contains(const Key& key) const;
+
+    /** @brief Elimina la entrada asociada a `key` si existe. */
+    bool erase(const Key& key) {
+        std::lock_guard lock(m_mutex);
+        return m_data.remove_by(key, [](const Pair& e, const Key& k) {
+            return e.getKey() <=> k;
+        });
+    }
+
+    /** @brief Acceso de solo lectura al árbol AVL interno que indexa las entradas. */
+    const BaseAVLTree<Traits, Mixins...>& internalTree() const { return m_data; }
 
     /** @brief Elimina todas las entradas de la tabla. */
     void clear() override;
     
-    ForwardIterator begin() const override { return m_data.begin(); }
-    ForwardIterator end()   const override { return m_data.end();   }
+    ForwardIterator  begin()  const override { return m_data.begin(); }
+    ForwardIterator  end()    const override { return m_data.end();   }
+    BackwardIterator rbegin() const { return m_data.rbegin(); }
+    BackwardIterator rend()   const { return m_data.rend();   }
 
     /** @brief Inserta o actualiza una entrada `(clave, valor)` en la tabla. */
     void push_back(const Pair& pair, Ref ref = 0) override;
@@ -175,14 +200,22 @@ auto BaseHashTable<Traits, Mixins...>::operator[](const Key& key) -> Value& {
 template <typename Traits, template <typename> typename... Mixins>
 auto BaseHashTable<Traits, Mixins...>::find(const Key& key) -> Value* {
     std::lock_guard lock(m_mutex);
-    Pair* pair_found = m_data.find_by(key, [](const Pair& e, const Key& k) {
-        return e.getKey() <=> k;
-    });
-    return pair_found ? &(pair_found->value()) : nullptr;
+    return find_unlocked(key);
+}
+
+template <typename Traits, template <typename> typename... Mixins>
+auto BaseHashTable<Traits, Mixins...>::find(const Key& key) const -> const Value* {
+    std::lock_guard lock(m_mutex);
+    return find_unlocked(key);
 }
 
 template <typename Traits, template <typename> typename... Mixins>
 bool BaseHashTable<Traits, Mixins...>::contains(const Key& key) {
+    return find(key) != nullptr;
+}
+
+template <typename Traits, template <typename> typename... Mixins>
+bool BaseHashTable<Traits, Mixins...>::contains(const Key& key) const {
     return find(key) != nullptr;
 }
 
